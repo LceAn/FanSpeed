@@ -23,14 +23,14 @@ public sealed class Activation : IDisposable
         if (!Routes.Contains(command)) return false;
         try
         {
+            // Opening the endpoint is the complete signal. A server disconnect
+            // can discard unread bytes, so no acknowledgement is buffered.
             using var pipe = new NamedPipeClientStream(".", pipeName + "." + command, PipeDirection.In,
-                PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
-            using var deadline = new CancellationTokenSource(2500);
+                PipeOptions.None, TokenImpersonationLevel.Anonymous);
             pipe.Connect(2000);
-            var ack = new byte[1];
-            return pipe.ReadAsync(ack.AsMemory(), deadline.Token).AsTask().GetAwaiter().GetResult() == 1 && ack[0] == 1;
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
         {
             return false;
         }
@@ -54,7 +54,6 @@ public sealed class Activation : IDisposable
 
     static async Task Listen(string name, string route, Action<string> callback, CancellationToken token)
     {
-        byte[] ack = [1];
         try
         {
             using var server = Open(name + "." + route);
@@ -63,13 +62,8 @@ public sealed class Activation : IDisposable
                 await server.WaitForConnectionAsync(token).ConfigureAwait(false);
                 try
                 {
-                    if (!token.IsCancellationRequested)
-                    {
-                        callback(route);
-                        await server.WriteAsync(ack.AsMemory(), token).ConfigureAwait(false);
-                    }
+                    if (!token.IsCancellationRequested) callback(route);
                 }
-                catch (IOException) { }
                 finally { server.Disconnect(); }
             }
         }

@@ -214,7 +214,8 @@ using (var listener = new Activation(pipeName, command => navigation.TrySetResul
         System.IO.Pipes.PipeDirection.In, System.IO.Pipes.PipeOptions.Asynchronous);
     reader.Connect(1200);
     Check(navigation.Task.Wait(2500) && navigation.Task.Result=="gpu", "read-only task selects the fixed route");
-    Check(reader.CanRead && !reader.CanWrite && reader.ReadByte() == 1, "task activation requires read access only");
+    Check(reader.CanRead && !reader.CanWrite, "task activation requires read access only");
+    Check(reader.ReadByte() == -1, "task navigation completes without relying on a buffered reply");
     Check(!Activation.Forward(pipeName, "gpu.extra"), "task name cannot alter the route");
 }
 var visits = new System.Collections.Concurrent.ConcurrentQueue<string>();
