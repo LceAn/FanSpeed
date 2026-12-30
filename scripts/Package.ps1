@@ -5,12 +5,14 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $version = ([xml](Get-Content src/FanSpeed.csproj -Raw)).Project.PropertyGroup.Version
     $name = "FanSpeed-v$version-win-x64"
-    $out = "artifacts/$name"
     $dir = "artifacts/build-$([guid]::NewGuid().ToString('N'))"
+    # The installed app and local previews may have left extra files in a prior
+    # output folder. Always assemble the ZIP in an empty staging directory.
+    $out = "$dir/portable"
     New-Item -ItemType Directory -Force -Path "$out/licenses" | Out-Null
     dotnet run --project tests -c Release
-    dotnet publish src -c Release -r win-x64 --self-contained true -o $dir -p:ContinuousIntegrationBuild=true
-    Copy-Item "$dir/FanSpeed.exe" -Destination $out
+    dotnet publish src -c Release -r win-x64 --self-contained true -o "$dir/publish" -p:ContinuousIntegrationBuild=true
+    Copy-Item "$dir/publish/FanSpeed.exe" -Destination $out
     Copy-Item LICENSE,README.md,THIRD-PARTY.md -Destination $out
     Copy-Item licenses/*.txt -Destination "$out/licenses"
     $assets = Get-Content src/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable
@@ -25,7 +27,7 @@ try {
     Copy-Item "$base/LICENSE.TXT" -Destination "$out/licenses/dotnet-LICENSE.txt"
     Copy-Item "$base/THIRD-PARTY-NOTICES.TXT" -Destination "$out/licenses/dotnet-NOTICES.txt"
     Copy-Item "$packages/microsoft.windowsdesktop.app.runtime.win-x64/$rtVersion/LICENSE" -Destination "$out/licenses/WindowsDesktop-LICENSE.txt"
-    $zip = "$out.zip"
+    $zip = "artifacts/$name.zip"
     if (Test-Path $zip) { Remove-Item -LiteralPath $zip }
     [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $out), (Join-Path $PWD $zip))
     $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()

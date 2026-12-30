@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>FanSpeed</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/quick.css">
+  <script defer src="/modes.js"></script>
+  <script defer src="/quick.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -13,12 +16,12 @@
     <nav id="mainNav"></nav>
     <div class="spacer"></div>
     <nav id="bottomNav"></nav>
-    <div class="version">FanSpeed · v0.1.0</div>
+    <div class="version">FanSpeed · v0.2.0</div>
   </aside>
   <main>
     <div class="title drag" id="window"></div>
     <header>
-      <h1 id="heading">仪表盘</h1><span id="demo"></span>
+      <h1 id="heading">快捷模式</h1><span id="demo"></span>
       <div class="spacer"></div>
       <span class="status" id="status">正在连接</span>
       <div id="tools"></div>
@@ -28,7 +31,7 @@
       <section id="content"><div class="loading">正在读取硬件…</div></section>
     </div>
   </main>
-  <dialog><h2 id="dialogTitle"></h2><p id="dialogText"></p>
+  <dialog aria-labelledby="dialogTitle"><h2 id="dialogTitle"></h2><p id="dialogText"></p><div id="dialogBody"></div>
     <footer><button data-do="cancel">取消</button><button class="primary" id="confirm" data-do="confirm">确认</button></footer>
   </dialog>
   <div id="toast" role="status"></div>

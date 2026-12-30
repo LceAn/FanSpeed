@@ -5,7 +5,8 @@ public record Port(string Id, string Name, string Device, string Group, double? 
 public record Sample(Reading[] Temperatures, Reading[] Fans, Port[] Ports, bool Blocked = false);
 public record Knot(int X, int Y);
 public record Rule(string Mode, string Source, int Percent, Knot[] Points, string Profile, int Hysteresis);
-public record Running(Rule Rule, double Temperature, int Output, bool Hot);
+public record Running(Rule Rule, double Temperature, int Output, bool Hot, string Device);
+public record FanSetting(string Id, string Device, Rule? Rule);
 
 public interface IOutput
 {
@@ -14,8 +15,13 @@ public interface IOutput
 }
 
 // The worker is the only owner of the controller and hardware. No command is restored on startup.
-public sealed class Controller(IOutput device)
+public sealed class Controller(IOutput device, TimeProvider? clock = null)
 {
+    sealed record Boost(long Start, string Device, Rule? Prior);
+    readonly TimeProvider time = clock ?? TimeProvider.System;
+    readonly Dictionary<string, Boost> boosts = new();
+    public Dictionary<string, int> BoostSeconds => boosts.ToDictionary(x => x.Key,
+        x => Math.Max(0, 300 - (int)time.GetElapsedTime(x.Value.Start).TotalSeconds));
     readonly Dictionary<string, int> mismatches = new();
     public Dictionary<string, Running> Active { get; } = new();
     public HashSet<string> PendingReset { get; } = new();
@@ -55,6 +61,8 @@ public sealed class Controller(IOutput device)
         if (sample.Blocked) throw new InvalidOperationException("请先完全退出 FanControl 及其服务。");
         var port = sample.Ports.FirstOrDefault(p => p.Id == id)
             ?? throw new InvalidOperationException("控制通道已离线。");
+        if (last != null && last.Device != port.Device)
+            throw new InvalidOperationException("设备已变化，已停止接管。");
         if (port.Min < 0 || port.Min > 100 || port.Max != 100)
             throw new InvalidOperationException("通道没有完整的调速范围，已禁用写入。");
 
@@ -63,7 +71,12 @@ public sealed class Controller(IOutput device)
                                                         : t.Group == "cpu").ToList();
         if (guard.Count == 0)
             throw new InvalidOperationException(port.Group == "gpu" ? "缺少本卡温度读数。" : "缺少 CPU 温度读数，请尝试以管理员身份启动。");
-        var selected = valid.Where(t => rule.Source == "max" ? t.Group is "cpu" or "gpu" : t.Id == rule.Source).ToList();
+        var selected = rule.Source switch
+        {
+            "max" => valid.Where(t => t.Group is "cpu" or "gpu").ToList(),
+            "device" => guard,
+            _ => valid.Where(t => t.Id == rule.Source).ToList()
+        };
         if (selected.Count == 0) throw new InvalidOperationException("温度源不可用，已停止接管。");
 
         double t = selected.Max(s => s.Value!.Value);
@@ -74,17 +87,112 @@ public sealed class Controller(IOutput device)
             t = last.Temperature;
         int requested = rule.Mode == "fixed" ? rule.Percent : (int)Math.Round(Interpolate(rule.Points, t));
         int output = hot ? 100 : Math.Clamp(requested, Math.Max(30, port.Min), port.Max);
-        return new(rule, t, output, hot);
+        return new(rule, t, output, hot, port.Device);
     }
 
     public void Apply(Sample sample, string id, Rule rule)
     {
         Validate(rule);
         if (PendingReset.Count != 0) throw new InvalidOperationException("请先恢复硬件自动控制。");
-        var target = Target(sample, id, rule, null);
+        var last = Active.GetValueOrDefault(id);
+        var target = Target(sample, id, rule, last?.Hot == true ? last : null);
         mismatches.Remove(id);
         Set(id, target, true);
+        boosts.Remove(id);
         Warning = null;
+    }
+
+    public void ApplyBatch(Sample sample, FanSetting[] settings, bool boost = false)
+    {
+        if (settings is not { Length: > 0 } || settings.Length > sample.Ports.Length ||
+            settings.Any(x => x == null || string.IsNullOrEmpty(x.Id)) ||
+            settings.Select(x => x.Id).Distinct().Count() != settings.Length)
+            throw new ArgumentException("请检查所选通道，列表为空、重复或已变化。");
+        if (boost && settings.Any(x => x.Rule is not { Mode: "fixed", Percent: 100 }))
+            throw new ArgumentException("临时全速要求所有目标为 100%。");
+        bool releasing = settings.All(x => x.Rule == null);
+        if (!releasing && PendingReset.Count > 0)
+            throw new InvalidOperationException("有通道正在恢复自动控制，请稍后重试。");
+
+        // Validate every identity and rule against one fresh sample before touching any output.
+        var plan = new List<(string Id, Running? Before, Running? After)>();
+        foreach (var entry in settings)
+        {
+            var port = sample.Ports.SingleOrDefault(p => p.Id == entry.Id);
+            if (port == null || port.Device != entry.Device)
+                throw new InvalidOperationException("硬件已变化，请重新选择通道。");
+            var before = Active.GetValueOrDefault(port.Id);
+            Running? after = null;
+            if (entry.Rule != null)
+            {
+                Validate(entry.Rule);
+                try { after = Target(sample, port.Id, entry.Rule, before?.Hot == true ? before : null); }
+                catch (InvalidOperationException e) { throw new InvalidOperationException($"{port.Name} · {e.Message}", e); }
+            }
+            plan.Add((port.Id, before, after));
+        }
+        if (releasing)
+        {
+            foreach (var item in plan) Stop(item.Id);
+            Warning = null;
+            return;
+        }
+
+        var oldTimers = new Dictionary<string, Boost>(boosts);
+        int attempted = 0;
+        try
+        {
+            foreach (var (id, _, after) in plan)
+            {
+                attempted++;
+                if (after == null)
+                {
+                    Stop(id);
+                    if (PendingReset.Contains(id)) throw new InvalidOperationException("释放通道失败。");
+                }
+                else
+                {
+                    mismatches.Remove(id);
+                    Set(id, after, true);
+                }
+            }
+            long start = time.GetTimestamp();
+            foreach (var entry in settings)
+            {
+                if (!boost) boosts.Remove(entry.Id);
+                else
+                {
+                    var prior = oldTimers.TryGetValue(entry.Id, out var timer)
+                        ? timer.Prior : plan.First(x => x.Id == entry.Id).Before?.Rule;
+                    boosts[entry.Id] = new(start, entry.Device, prior);
+                }
+            }
+            Warning = null;
+        }
+        catch (Exception error)
+        {
+            // Driver calls are not atomic. Re-evaluate prior rules with current temperatures.
+            bool degraded = false;
+            for (int i = attempted - 1; i >= 0; i--)
+            {
+                var (id, before, _) = plan[i];
+                if (PendingReset.Contains(id)) { degraded = true; continue; }
+                if (before == null) Stop(id);
+                else
+                {
+                    try
+                    {
+                        Set(id, Target(sample, id, before.Rule, before), true);
+                        if (oldTimers.TryGetValue(id, out var timer)) boosts[id] = timer;
+                    }
+                    catch { Stop(id); degraded = true; }
+                }
+            }
+            Warning = degraded || PendingReset.Count > 0
+                ? "批量调速失败，部分通道未恢复原设置，请检查转速。"
+                : "批量调速失败，已请求恢复此前设置。";
+            throw new InvalidOperationException(Warning, error);
+        }
     }
 
     void Set(string id, Running value, bool force)
@@ -105,6 +213,7 @@ public sealed class Controller(IOutput device)
     public void Tick(Sample sample)
     {
         foreach (var id in PendingReset.ToArray()) Stop(id);
+        EndBoost(sample, BoostSeconds.Where(x => x.Value == 0).Select(x => x.Key));
         foreach (var (id, old) in Active.ToArray())
         {
             try
@@ -124,13 +233,35 @@ public sealed class Controller(IOutput device)
             catch (Exception ex)
             {
                 Stop(id);
-                Warning = ex.Message;
+                var label = sample.Ports.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+                Warning = $"{label} · {ex.Message}";
+            }
+        }
+    }
+
+    public void EndBoost(Sample sample, IEnumerable<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            if (!boosts.Remove(id, out var timer)) continue;
+            if (timer.Prior == null || PendingReset.Count > 0 ||
+                !sample.Ports.Any(p => p.Id == id && p.Device == timer.Device))
+            {
+                Stop(id);
+                continue;
+            }
+            try { Apply(sample, id, timer.Prior); }
+            catch
+            {
+                Stop(id);
+                Warning = "临时全速结束，原规则不可用，已请求恢复自动控制。";
             }
         }
     }
 
     public void Stop(string id)
     {
+        boosts.Remove(id);
         if (!Active.Remove(id) && !PendingReset.Contains(id)) return;
         mismatches.Remove(id);
         try

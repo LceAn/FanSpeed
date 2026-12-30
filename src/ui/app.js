@@ -5,6 +5,16 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const send = (action, id='', rule=null) => chrome.webview.postMessage({action,id,rule});
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 const path = {
+  modes:'M13.6 2 4 13h7l-.7 9L20 10h-7.1L13.6 2Z',
+  leaf:'M4 17C0 4 13 8 21 3c0 11-4 18-14 15M3 21l12-11',
+  balance:'M3 12h18M5 7h14M7 17h10',
+  dial:'M3.5 18a10 10 0 1 1 17 0ZM12 14l5-6M5 12h1m12 0h1M8 7l.5 1M12 6v1',
+  check:'m5 12 4 4L19 6',
+  timer:'M12 5a8 8 0 1 0 0 16 8 8 0 1 0 0-16M9 2h6m-3 0v3m5 2 2-2m-7 4v5l3 1',
+  save:'M5 5q0-2 2-2h10q2 0 2 2v16l-7-5-7 5ZM9 8h6m-3-3v6',
+  layers:'M2 7l10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
+  bin:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  edit:'M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5',
   home:'M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1Zm11 0h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1ZM4 14h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1v-5q0-1 1-1Zm11 0h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1Z',
   curve:'M3 3v16q0 2 2 2h16M6 16c12 0 3-11 15-11M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
   sensors:'M2 12h5l3-8 4 16 3-8h5',
@@ -30,20 +40,18 @@ function icon(k,n=20) {
 function circle(k,label,act=k,n=19) {
   return `<button class="circle" title="${label}" aria-label="${label}" data-do="${act}">${icon(k,n)}</button>`;
 }
-const pages = {home:'仪表盘',curve:'风扇控制',sensors:'传感器',settings:'设置'};
+const pages = {modes:'快捷模式',home:'仪表盘',curve:'风扇控制',sensors:'传感器',settings:'设置'};
 const nav = k => `<button data-do="nav" data-id="${k}" title="${pages[k]}">${icon(k)}<span>${pages[k]}</span></button>`;
 $('mark').innerHTML = icon('fan',30);
-$('mainNav').innerHTML = ['home','curve','sensors'].map(nav).join('');
+$('mainNav').innerHTML = ['modes','home','curve','sensors'].map(nav).join('');
 $('bottomNav').innerHTML = nav('settings');
 $('window').innerHTML = circle('min','最小化','min',15)+circle('max','最大化 / 还原','max',14)+circle('close','关闭','close',15);
 
-let state, sample, prefs, storeKey, page='home', selected='', heroId='', draft, historySpan=60, sensorGroup='temp';
-let samples=[], signature='', confirmFn, toastTimer, testing=false;
+let state, sample, prefs, storeKey, page='modes', selected='', heroId='', draft, historySpan=60, sensorGroup='temp';
+let samples=[], signature='', draftInitial='', confirmFn, toastTimer;
 const systemTheme = matchMedia('(prefers-color-scheme:dark)');
-const profiles = {
-  '静音':[30,32,40,56,76,100], '均衡':[32,38,50,66,85,100], '性能':[45,55,68,82,96,100]
-};
-const preset = name => profiles[name].map((y,i)=>({x:[25,40,55,65,75,85][i],y}));
+const profiles = Modes.profiles;
+const preset = Modes.points;
 const defaultRule = () => ({mode:'curve',source:'max',percent:55,points:preset('均衡'),profile:'均衡',hysteresis:3});
 const currentPort = () => sample.ports.find(p=>p.id===selected);
 const running = () => state.active[selected];
@@ -57,6 +65,7 @@ function save() {
 }
 function loadDraft() {
   draft = structuredClone(running()?.rule || prefs.rules[selected] || defaultRule());
+  draftInitial=JSON.stringify(draft);
 }
 function theme() {
   const dark = prefs.theme==='dark' || prefs.theme==='system' && systemTheme.matches;
@@ -70,9 +79,13 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>$('toast').textContent='',3500);
 }
-function confirmAction(title,text,fn) {
+function confirmAction(title,text,fn,body='',button='确认') {
+  if(document.querySelector('dialog').open)return;
   $('dialogTitle').textContent=title;
   $('dialogText').textContent=text;
+  $('dialogBody').innerHTML=body;
+  $('confirm').textContent=button;
+  $('confirm').disabled=false;
   confirmFn=fn;
   document.querySelector('dialog').showModal();
 }
@@ -89,12 +102,13 @@ function peak(s,g) {
   return values.length?Math.max(...values):null;
 }
 function paired(p) {
-  const id = prefs.pairs[p.id] ?? (state.demo ? 'f'+p.id.slice(1) : '');
+  const id = prefs.pairs[p.id] ?? (state.demo ? 'f'+p.id.slice(1) : Modes.tach(p,sample.ports,sample.fans));
   return sample.fans.find(f=>f.id===id);
 }
 function stateLabel(id) {
   const a=state.active[id];
-  return !a ? '未接管' : a.hot ? '高温保护' : a.rule.mode==='fixed' ? '固定转速' : a.rule.profile+'曲线';
+  return !a ? '未接管' : a.hot ? '高温保护' : state.boostSeconds[id]!=null?'临时全速':
+    a.rule.mode==='fixed' ? '固定 '+pct(a.output) : esc(a.rule.profile)+'曲线';
 }
 function rotor(rpm) {
   return `<div class="rotor"><svg viewBox="-80 -80 160 160">
@@ -193,7 +207,10 @@ function graph(){
       <text x="-10" y="${i*48+4}" text-anchor="end">${100-i*20}%</text>
       <text x="${i*96}" y="263" text-anchor="middle">${i*20}°</text>`;
   }
-  const values=sample.temperatures.filter(t=>draft.source==='max'?['cpu','gpu'].includes(t.group):t.id===draft.source).map(t=>t.value).filter(t=>t>0);
+  const p=currentPort();
+  const values=sample.temperatures.filter(t=>draft.source==='max'?['cpu','gpu'].includes(t.group):
+    draft.source==='device'?(p.group==='gpu'?t.device===p.device:t.group==='cpu'):t.id===draft.source)
+    .map(t=>t.value).filter(t=>t>0&&t<=125);
   const x=Math.min(480,Math.max(...values)*4.8);
   return `<defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".28"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".03"/></linearGradient></defs>
     ${grid}
@@ -223,7 +240,7 @@ function editor() {
   const p=currentPort();
   if(!p) return '<div class="card empty">没有可用的风扇通道。请以管理员身份运行，或在设置中重新扫描。</div>';
   const min=Math.max(30,p.min);
-  const optionsSource=[['max','CPU / GPU 最高温度'],...sample.temperatures.filter(t=>t.value>0).map(t=>[t.id,t.name+' · '+t.device])];
+  const optionsSource=[['max','CPU / GPU 最高温度'],['device',p.group==='gpu'?'本张显卡最高温度':'CPU 最高温度'],...sample.temperatures.filter(t=>t.value>0).map(t=>[t.id,t.name+' · '+t.device])];
   const fans=[['','未配对'],...sample.fans.map(f=>[f.id,f.name+' · '+f.device])];
   if(!optionsSource.some(([k])=>k===draft.source)) optionsSource.push([draft.source,'原温度源已离线']);
   return `<div class="grid editor"><div class="card">
@@ -271,7 +288,7 @@ function settings(){
       ${row('硬件扫描',state.demo?'演示模式使用模拟数据，不访问硬件。':state.admin?'当前以管理员身份运行。':'当前以普通权限运行。部分主板需要管理员权限。','<button class="tone" data-do="scan">重新扫描</button>')}
       ${row('恢复硬件自动控制','停止全部调速，向已接管的通道请求恢复默认模式。',`<button class="tone" data-do="reset" ${count()||state.pending?'':'disabled'}>恢复全部</button>`)}
     </div>
-    <div class="card"><h2>${icon('fan',23)} FanSpeed <span class="chip">v0.1.0</span></h2>
+    <div class="card"><h2>${icon('fan',23)} FanSpeed <span class="chip">v0.2.0</span></h2>
       <p class="note">Windows x64 · MIT 开源 · LibreHardwareMonitor 0.9.6<br>每秒采集一次。应用设置仅在本次运行有效，保存的参数需要手动应用。<br>调速前请退出其他风扇管理工具。硬件和驱动可能忽略指令，请检查实际转速。</p>
       <button class="link" data-do="quit">${icon('exit',17)}退出 FanSpeed</button>
     </div></div>`;
@@ -280,7 +297,7 @@ function settings(){
 function render(){
   $('heading').textContent=pages[page];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===page));
-  $('content').innerHTML=({home,curve:editor,sensors,settings})[page]();
+  $('content').innerHTML=({modes:quickPage,home,curve:editor,sensors,settings})[page]();
 }
 function go(next) {
   page=next;
@@ -288,7 +305,10 @@ function go(next) {
   render();
 }
 function update(data) {
+  if(data.shortcut) return shortcutAction(data.shortcut);
   if(data.error){
+    quick.busy='';
+    document.querySelector('dialog').close();
     $('status').textContent='采集失败';
     $('notice').innerHTML='';
     $('content').innerHTML=`<div class="card empty">${esc(data.error)}<br>${data.pending?'恢复控制未成功，请检查硬件。':'<button class="tone" data-do="scan">重试</button>'}</div>`;
@@ -297,14 +317,18 @@ function update(data) {
   }
   if(!data.sample) return toast(data.message);
   const first=!state;
+  const previousRule=state?.active[selected]?.rule;
   state=data;
   sample=data.sample;
+  if (data.completed) quick.busy='';
   if(first){
     storeKey=state.demo?'demo-v1':'settings-v1';
-    prefs={theme:'system',pairs:{},rules:{},tray:false};
+    prefs={theme:'system',pairs:{},rules:{},tray:false,scenes:[],speed:75};
     if(!state.capture){
       try { Object.assign(prefs,JSON.parse(localStorage.getItem(storeKey)||'{}')); } catch {}
     } else prefs.theme='light';
+    if(!Array.isArray(prefs.scenes)) prefs.scenes=[];
+    quick.speed=Number.isInteger(prefs.speed)?clamp(prefs.speed,30,100):75;
     theme();
     send('tray',prefs.tray?'yes':'no');
     samples=data.history||[];
@@ -315,8 +339,13 @@ function update(data) {
   if(first||!currentPort()){
     selected=sample.ports[0]?.id||'';
     loadDraft();
+  } else if(JSON.stringify(previousRule)!==JSON.stringify(running()?.rule) && draftInitial===JSON.stringify(draft)){
+    // Reflect group changes without replacing an unfinished edit.
+    loadDraft();
   }
-  const sig=JSON.stringify([sample.blocked,data.pending,Object.keys(data.active),sample.ports.map(p=>p.id),sample.fans.map(p=>p.id)]);
+  const sig=JSON.stringify([sample.blocked,data.pending,Object.entries(data.active).map(([id,a])=>[id,a.rule,a.hot]),
+    Object.keys(data.boostSeconds),sample.ports.map(p=>[p.id,p.device,p.min,p.max]),sample.fans.map(p=>p.id),
+    sample.temperatures.filter(t=>t.value>0&&t.value<=125).map(t=>t.id)]);
   const changed=signature!==sig;
   signature=sig;
   $('status').className='status'+(data.pending?' warn':'');
@@ -324,7 +353,8 @@ function update(data) {
   const note=data.pending?'硬件复位未成功，请检查风扇状态。':sample.blocked?'FanControl 正在运行，当前仅监测。请完全退出后再应用调速。':
     data.warning||(!data.demo&&!data.admin&&!peak(sample,'cpu')?'CPU 温度不可用。要读取主板通道，请以管理员身份重新启动。':'');
   $('notice').innerHTML=note?`<div class="banner">${icon('info',17)}${esc(note)}</div>`:'';
-  if(first||changed||page==='sensors') render();
+  if(first||changed||page==='sensors'||(page==='modes'&&data.completed)) render();
+  else if(page==='modes') refreshQuick();
   else if(page==='home') {
     // Keep the native select popup and rotor animation alive across telemetry ticks.
     const temp=document.createElement('div');
@@ -343,11 +373,11 @@ function update(data) {
   }
   if(data.message) toast(data.message);
   if(data.capture) window.previewReady=true;
-  if(testing && count()===1){testing='reset';send('reset');}
-  else if(testing==='reset' && !count()) window.testResult=true;
+  if(first && quick.launch) shortcutAction(quick.launch);
 }
 function persistRule(){
   prefs.rules[selected]=structuredClone(draft);
+  draftInitial=JSON.stringify(draft);
   save();
 }
 function release(){
@@ -374,6 +404,7 @@ document.addEventListener('click',e=>{
     return scan();
   }
   if(!state) return;
+  if(quickAction(action,id))return;
   switch(action){
     case 'nav':go(id);break;
     case 'port':selected=id;loadDraft();go('curve');break;
@@ -393,12 +424,14 @@ document.addEventListener('click',e=>{
       prefs.theme=id||(document.documentElement.classList.contains('dark')?'light':'dark');
       theme();save();render();break;
     case 'tray':prefs.tray=!prefs.tray;save();send('tray',prefs.tray?'yes':'no');render();break;
-    case 'confirm':document.querySelector('dialog').close();confirmFn?.();break;
+    case 'confirm':if(confirmFn?.()!==false)document.querySelector('dialog').close();break;
     case 'cancel':document.querySelector('dialog').close();break;
   }
 });
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value;
+  if(el.id==='gpuDevice'){quick.device=v;render();return;}
+  if(el.hasAttribute('data-channel')){checkSelection();return;}
   if(el.dataset.k) {
     if(v!=='')changePoint(+el.dataset.i,el.dataset.k,+v);
     else $('points').innerHTML=pointFields();
@@ -416,6 +449,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.id==='groupSpeed'){setGroupSpeed(+el.value);return;}
   if(el.id==='fixed'){draft.percent=+el.value;$('fixedNum').innerHTML=el.value+'<small>%</small>';}
   if(el.id==='hys'){draft.hysteresis=+el.value;$('hVal').textContent=el.value+' °C';}
 });
@@ -439,13 +473,8 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])
 // Runs only with the isolated demo backend in the native --capture smoke test.
 window.preview=target=>{
   if(!state?.capture) return false;
-  if(target==='test'){
-    go('curve');
-    changePoint(2,'y',54);
-    testing=true;
-    document.querySelector('[data-do=apply]').click();
-    return true;
-  }
+  if(target==='gpu'){quick.scope='gpu';target='modes';}
+  else if(['modes','modesDark','compactModes'].includes(target)){quick.scope='all';target='modes';}
   if(target==='compact')target='home';
   if(target==='compactCurve')target='curve';
   if(target==='dark'){prefs.theme='dark';theme();target='home';}

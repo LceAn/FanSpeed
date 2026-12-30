@@ -1,51 +1,80 @@
 # FanSpeed
 
-一个独立的 Windows 风扇控制台。实时查看 CPU、GPU 温度和风扇转速，给每个通道单独设置固定占空比或温控曲线。
+Windows 上的风扇控制与温度监测工具。可以给整机切换散热模式，也可以只调显卡，给每个风扇画独立曲线。
 
 [下载 Windows x64 便携版](https://github.com/LceAn/FanSpeed/releases/latest) · [查看源码](https://github.com/LceAn/FanSpeed) · [反馈兼容性问题](https://github.com/LceAn/FanSpeed/issues)
 
-![浅色仪表盘，使用演示数据](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dashboard.png)
+![快捷模式，主板使用均衡曲线，显卡保持 75%](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/modes.png)
 
-## 快速开始
+## 开始使用
 
-1. 从 Release 下载 `FanSpeed-v0.1.0-win-x64.zip`，解压后运行 `FanSpeed.exe`。程序包含 .NET 10 桌面运行时，还需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
-2. 首次启动只监测。看不到 CPU 温度或主板通道时，可以退出后以管理员身份重新打开。硬件是否支持调速取决于主板、显卡、固件及驱动。
-3. 打开「风扇控制」，按实际接线选择控制通道和转速传感器。两者编号可能不同。转速配对仅用于显示，没有配对的通道显示「—」。
-4. 退出其他调速工具，再选择温度源和策略。点击「保存到本机」会保留参数。点击「应用设置」并确认后才会发送调速指令。检查实际转速和温度是否符合预期。
-5. 「恢复自动」释放当前通道。「设置 → 恢复全部」或托盘菜单可释放所有已接管通道。正常退出也会请求恢复硬件默认控制。开启关闭到托盘后，需要使用托盘中的「退出」。
+1. 从 Release 下载 `FanSpeed-v0.2.0-win-x64.zip`，解压并运行 `FanSpeed.exe`。程序自带 .NET 10 桌面运行时，系统还需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. 每次启动只监测。看不到 CPU 温度或主板通道时，可以退出后以管理员身份重新打开。建议先通过 `FanSpeed.exe --demo` 体验所有操作，演示模式使用独立的模拟设备。
+3. 调速前请退出其他风扇控制工具，核对接线和最低稳定转速。主板接口可能接了水泵，也可能没有连接风扇。只想调部分接口时用「自选通道」。
+4. 在「快捷模式」顶部选择范围，点击模式卡，核对通道和目标后点「确认应用」。拖动滑块、切换范围和保存组合都不会向硬件写入。
+5. 查看「通道状态」中的硬件读数和控制目标。点击「恢复自动」将所选范围交回硬件。「设置 → 恢复全部」和托盘的「恢复全部自动控制」会释放全部接管通道。
 
-程序不会读取或迁移其他风扇工具的配置。应用偏好保存在 `%LOCALAPPDATA%\FanSpeed`。每次启动都需要手动应用调速策略。
+## 选一个模式
 
-## 温度与控制
+| 想做什么 | 在「快捷模式」里这样操作 |
+| --- | --- |
+| 整机持续全速 | 全部风扇 → 全速 → 确认应用，目标为 100% |
+| 打完游戏快速降温 | 全部风扇 → 全速 5 分钟，到时或提前结束时恢复各通道之前的规则或硬件自动控制 |
+| 显卡风扇一起调到 75% | 显卡风扇 → 75% → 应用到显卡风扇，主板保持原样 |
+| 日常使用或高负载 | 选好范围，点静音、均衡或性能。主板跟随 CPU / GPU 最高温度，显卡跟随各自的最高温度 |
+| 给几路风扇单独调速 | 自选通道 → 勾选目标，然后点模式卡或设置统一转速 |
+| 以后复用混合设置 | 先分别设好主板和显卡，点「保存当前组合」命名。下次从「我的组合」选择并确认即可 |
 
-![温控曲线编辑器](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/curve.png)
+![同时调节同一显卡上的两个驱动通道](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/gpu.png)
 
-- 提供静音、均衡、性能三组起点。拖动六个节点或输入数值即可编辑。节点之间线性插值，超出范围采用最近端点。降温回差可设为 0–6 °C。
-- 仪表盘优先显示 CPU Package / Core Max 和 GPU Core 等读数。曲线的「CPU / GPU 最高温度」会选取可用 CPU 和 GPU 绝对温度中的最大值，可能包含显卡热点。单独选择其他温度源时，主板通道仍检查 CPU，显卡通道仍检查对应显卡。
-- 固定转速指固定占空比，并非闭环恒定 RPM。下限取 30% 与设备下限中的较高者，实际起转值因风扇而异。请先确认最低稳定转速，不要将未确认用途的接口当作风扇调节。
-- 所选温度或保护温度达到 85 °C 时请求 100% 输出，降至 80 °C 以下时退出高温状态。这些值是软件默认值，不能替代硬件温度保护。
-- 缺少必要温度、读数持续偏离目标、出现控制冲突或驱动异常时，程序尝试释放通道。占空比反馈连续 6 次缺失或与上一条指令相差超过 8 个百分点，会触发释放。
-- 程序检测到 FanControl 或其服务时会锁定写入。其他控制工具仍需自行关闭。驱动可能忽略命令，进程被强制结束时也可能来不及复位。若控制未能恢复，请检查风扇并重启机器。
+- 「显卡风扇」包含驱动开放的所有显卡调速通道。多张显卡可以进一步选定某张卡。一张卡上的多个实体风扇可能共用一个通道，实际能力取决于驱动和固件。
+- 百分比表示目标占空比，实际 RPM 随风扇而异。最低输出取 30% 与设备下限中的较高者。一个显卡控制通道只对应一个同卡转速读数时会自动配对。主板编号可能错位，可在「风扇控制」中手动配对，配对只影响显示。
+- 组合记录保存时整机各通道的规则，包括交给硬件自动管理的通道。连接的设备或通道发生变化时，请检查后重新保存。临时全速期间不保存组合。单独改动某个通道会取消该通道的计时。
+- 偏好、单通道参数和组合保存在 `%LOCALAPPDATA%\FanSpeed`，每次重启都需要手动应用调速策略。程序不会读取其他调速工具的配置。
 
-![深色仪表盘，使用演示数据](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dark.png)
+## 任务栏与托盘
+
+右键点击**任务栏上的窗口图标**，可从 Windows 跳转列表直达快捷模式、全部风扇全速、显卡风扇、全速 5 分钟、仪表盘和单独调节。跳转列表的外观与可用性取决于 Windows 设置。全速操作会先打开确认窗口。
+
+右键点击**通知区域的托盘图标**，可查看实时温度和接管状态、切换模式、恢复自动或退出。菜单跟随应用主题。打开「关闭时最小化到托盘」后，关闭窗口会继续调速，需要从托盘或设置里退出。
+
+| 浅色 | 深色 |
+| --- | --- |
+| ![浅色托盘菜单](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/tray.png) | ![深色托盘菜单](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/tray-dark.png) |
+
+## 精细调节与硬件保护
+
+![独立曲线编辑器](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/curve.png)
+
+- 点击通道行进入「风扇控制」。可设置固定占空比，也可以拖动六个温控节点或输入数值。节点之间线性插值，超出范围采用最近端点。降温回差可设为 0–6 °C。「保存到本机」只保存参数，「应用设置」并确认后才开始接管。
+- 仪表盘优先显示 CPU Package / Core Max 和 GPU Core 等读数。曲线选择「CPU / GPU 最高温度」时会取所有可用 CPU 和 GPU 绝对温度中的最大值，可能包含显卡热点。自定义温度源时，主板通道仍检查 CPU，显卡通道仍检查对应显卡。
+- 所选温度或保护温度达到 85 °C 时请求 100% 输出，降至 80 °C 以下时退出高温状态。这是软件保护，实际工作温度请参照设备厂商说明。
+- 批量命令在写入前统一检查设备、温度源和调速范围。驱动逐路写入，中途报错时程序尝试恢复此前设置。若占空比读数连续 6 次缺失或与上一条指令偏差超过 8 个百分点，程序尝试释放相应通道。
+- 程序检测到 FanControl 或其服务时会锁定写入。缺少必要温度、出现控制冲突或驱动异常时会尝试释放接管。正常退出会请求恢复硬件默认控制。驱动可能忽略指令，进程被强制结束时也可能来不及复位。若自动控制未恢复，请检查风扇并重启机器。
+
+![深色快捷模式](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/modes-dark.png)
+
+[浅色仪表盘](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dashboard.png) · [深色仪表盘](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dark.png)
 
 ## 开发与验证
 
-使用 Windows x64、.NET 10 SDK 和 PowerShell 7。Web 界面作为资源嵌入可执行文件，运行时无需本地服务器或 Node.js。
+使用 Windows x64、.NET 10 SDK 和 PowerShell 7，JavaScript 测试使用 Node.js 22 或更高版本。Web 界面内嵌在程序中，运行时无需本地服务器或 Node.js。
 
 ```powershell
 dotnet run --project src -- --demo
+node --test tests/modes.test.cjs
 dotnet run --project tests -c Release
 ./scripts/Package.ps1
 ```
 
-- `FanSpeed.exe --demo` 使用独立的模拟后端，可以试用编辑、应用和恢复操作。
-- `FanSpeed.exe --probe | Out-String` 只读采样，向标准输出写入 JSON 后退出。结果可能包含设备名称，分享前请检查。
-- `FanSpeed.exe --capture | Out-String` 在演示后端跑 WebView2 界面测试，并在当前目录生成截图。建议在空目录执行。
+- `FanSpeed.exe --probe | Out-String` 进行只读采样，向标准输出写入 JSON 后退出。结果可能包含设备名称，分享前请检查。
+- `FanSpeed.exe --capture | Out-String` 使用演示后端执行 WebView2、原生托盘和跳转列表测试，在当前目录生成截图和任务图标。建议在空目录执行。
 - 发布产物位于 `artifacts/`。校验时将 `Get-FileHash <ZIP路径> -Algorithm SHA256` 的结果与 Release 附带的 `.sha256` 文件对照。
 
-首版覆盖 LibreHardwareMonitor 暴露的 Super I/O 和部分显卡风扇通道。不同机型上的真实写入与复位需要分别验证。截图全部来自演示模式。
+硬件支持范围包括 LibreHardwareMonitor 暴露的 Super I/O 和部分显卡风扇通道。不同机型上的真实写入与复位需要分别验证。本页截图全部来自演示模式。
 
-## 开源
+## 开源与设计参考
 
-原始代码按 [MIT](LICENSE) 发布。硬件访问使用 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)，依赖说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。功能设计参考 [Fan Control](https://getfancontrol.com/)，桌面布局参考 [FlClash](https://github.com/concord-net/FlClash)。本项目独立开发。
+原始代码按 [MIT](LICENSE) 发布。硬件访问使用 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)，依赖说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+
+单通道调节参考 [Fan Control](https://getfancontrol.com/)，桌面布局参考 [FlClash](https://github.com/concord-net/FlClash)。组合和共享曲线的交互参考 [CoolerControl Modes](https://docs.coolercontrol.org/cooling/modes) 与 [Profiles](https://docs.coolercontrol.org/cooling/profiles)，预设与自定义并存的设计参考 [G-Helper](https://github.com/seerge/g-helper)，显卡风扇操作参考 [LACT](https://github.com/ilya-zlobintsev/LACT)。界面、图标和控制逻辑均独立实现。

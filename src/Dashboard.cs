@@ -11,8 +11,11 @@ sealed class Dashboard : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill, AllowExternalDrop = false };
     readonly NotifyIcon tray = new();
     readonly Worker worker;
+    readonly TrayMenu menu;
     readonly bool capture;
+    readonly bool demo;
     bool started, toTray, closing;
+    string? pendingNavigation;
     protected override bool ShowWithoutActivation => capture;
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -20,6 +23,7 @@ sealed class Dashboard : Form
     public Dashboard(bool capture, bool demo)
     {
         this.capture = capture;
+        this.demo = demo;
         worker = new Worker(Post, capture || demo, capture);
         Text = "FanSpeed";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -30,19 +34,22 @@ sealed class Dashboard : Form
         ClientSize = new Size(1140, 756);
         if (capture)
         {
+            ClientSize = new Size(1160, 840);
             StartPosition = FormStartPosition.Manual;
             Location = new Point(-9000, -9000);
             ShowInTaskbar = false;
         }
         Controls.Add(view);
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 FanSpeed", null, (_, _) => Restore());
-        menu.Items.Add("恢复全部自动控制", null, (_, _) => worker.Send(new("reset")));
-        menu.Items.Add("退出", null, (_, _) => ExitApp());
+        menu = new TrayMenu(Icon, demo || capture, command =>
+        {
+            if (command == "quit") ExitApp();
+            else if (command == "reset") worker.Send(new("reset"));
+            else Navigate(command);
+        });
         tray.ContextMenuStrip = menu;
         tray.Icon = Icon;
         tray.Text = demo ? "FanSpeed · 演示" : "FanSpeed";
-        tray.DoubleClick += (_, _) => Restore();
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Restore(); };
         tray.Visible = !capture;
         Shown += async (_, _) =>
         {
@@ -76,6 +83,22 @@ sealed class Dashboard : Form
         Activate();
     }
 
+    public void OnActivation(string command)
+    {
+        if (closing || !IsHandleCreated) return;
+        try { BeginInvoke(() => Navigate(command)); }
+        catch (InvalidOperationException) when (closing || !IsHandleCreated) { }
+    }
+
+    public void Navigate(string command)
+    {
+        if (closing) return;
+        if (!capture) Restore();
+        if (command == "show") return;
+        if (!started) { pendingNavigation = command; return; }
+        view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { shortcut = command }));
+    }
+
     void ExitApp() { closing = true; Close(); }
     void Fail(Exception ex)
     {
@@ -85,10 +108,19 @@ sealed class Dashboard : Form
         ExitApp();
     }
 
-    void Post(string json)
+    void Post(string json, TrayState? info)
     {
         if (closing || !IsHandleCreated) return;
-        try { BeginInvoke(() => { if (!closing) view.CoreWebView2?.PostWebMessageAsJson(json); }); }
+        try
+        {
+            BeginInvoke(() =>
+            {
+                if (closing) return;
+                menu.SetState(info);
+                tray.Text = info?.Tip ?? "FanSpeed · 采集失败";
+                view.CoreWebView2?.PostWebMessageAsJson(json);
+            });
+        }
         catch (InvalidOperationException) when (closing || !IsHandleCreated) { }
     }
 
@@ -118,7 +150,7 @@ sealed class Dashboard : Form
             CenterToScreen();
         }
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FanSpeed", capture ? "Preview" : "WebView");
+            "FanSpeed", capture ? "Preview" : demo ? "Demo" : "WebView");
         var env = await CoreWebView2Environment.CreateAsync(null, folder);
         await view.EnsureCoreWebView2Async(env);
         var web = view.CoreWebView2;
@@ -139,7 +171,10 @@ sealed class Dashboard : Form
             {
                 Home => ("index.html", "text/html"),
                 Home + "app.js" => ("app.js", "text/javascript"),
+                Home + "modes.js" => ("modes.js", "text/javascript"),
+                Home + "quick.js" => ("quick.js", "text/javascript"),
                 Home + "style.css" => ("style.css", "text/css"),
+                Home + "quick.css" => ("quick.css", "text/css"),
                 _ => ("", "")
             };
             if (file == "")
@@ -169,9 +204,11 @@ sealed class Dashboard : Form
                     case "ready" when !started:
                         started = true;
                         worker.Start();
+                        if (pendingNavigation != null) Navigate(pendingNavigation);
                         break;
                     case "theme":
                         BackColor = req.Id == "dark" ? Color.FromArgb(23, 26, 33) : Color.FromArgb(244, 246, 251);
+                        menu.SetDark(req.Id == "dark");
                         break;
                     case "tray": toTray = !capture && req.Id == "yes"; break;
                     case "min": WindowState = FormWindowState.Minimized; break;
@@ -181,10 +218,10 @@ sealed class Dashboard : Form
                         break;
                     case "close": Close(); break;
                     case "quit": ExitApp(); break;
-                    case "apply" or "stop" or "reset" or "scan": worker.Send(req); break;
+                    case "apply" or "stop" or "reset" or "scan" or "batch" or "endBoost": worker.Send(req); break;
                 }
             }
-            catch (JsonException) { Post("{\"message\":\"配置格式错误\"}"); }
+            catch (JsonException) { Post("{\"message\":\"配置格式错误\"}", null); }
         };
         web.Navigate(Home);
         if (capture) await CapturePages(web);
@@ -202,7 +239,51 @@ sealed class Dashboard : Form
             await Task.Delay(120);
             if (started && await web.ExecuteScriptAsync("!!window.previewReady") == "true") break;
         }
-        foreach (var page in new[] { "home", "curve", "dark", "sensors", "settings", "compact", "compactCurve", "test" })
+        using var tests = new StreamReader(typeof(Dashboard).Assembly.GetManifestResourceStream("FanSpeed.Tests.Window.js")!);
+        await web.ExecuteScriptAsync(await tests.ReadToEndAsync());
+        string? report = null;
+        for (int n = 0; n < 200 && report == null; n++)
+        {
+            await Task.Delay(80);
+            report = JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync("window.fanSmoke || null"));
+        }
+        if (report?.StartsWith("PASS ") != true) throw new Exception(report ?? "UI test timed out");
+        Console.WriteLine(report);
+        var trayItems = tray.ContextMenuStrip!.Items.Cast<ToolStripItem>().Select(i => i.Text).ToList();
+        foreach (string action in new[] { "快捷模式", "全部风扇全速", "显卡风扇", "全速 5 分钟", "恢复全部自动控制", "退出 FanSpeed" })
+            if (!trayItems.Contains(action)) throw new Exception($"Missing tray command: {action}");
+        menu.SetDark(false);
+        menu.Snapshot("fanspeed-tray.png");
+        menu.SetDark(true);
+        menu.Snapshot("fanspeed-trayDark.png");
+        menu.SetDark(false);
+        var firstRow = menu.Items[0].Bounds;
+        var lastRow = menu.Items[menu.Items.Count - 1].Bounds;
+        if (Math.Abs(firstRow.Left - (menu.Width - firstRow.Right)) > 2 ||
+            Math.Abs(firstRow.Top - (menu.Height - lastRow.Bottom)) > 2)
+            throw new Exception($"Tray padding uneven: {menu.Size}, {firstRow}, {lastRow}");
+        Console.WriteLine("PASS native tray layout");
+        if (!JumpTasks.TryInstall(preview:true)) throw new Exception("Jump List API test failed");
+        var files = Directory.GetFiles("task-icons", "*.ico");
+        if (files.Length != 6 || files.Select(f => Convert.ToHexString(File.ReadAllBytes(f))).Distinct().Count() != 6)
+            throw new Exception("Expected six distinct task icons.");
+        foreach (var file in files)
+        {
+            using var icon = new Icon(file, 32, 32);
+            if (icon.Width != 32) throw new Exception("Invalid task icon: " + file);
+        }
+        Console.WriteLine("PASS 6 distinct task icons");
+        menu.Items["gpu"]!.PerformClick();
+        await Task.Delay(160);
+        if (await web.ExecuteScriptAsync("page==='modes' && quick.scope==='gpu'") != "true")
+            throw new Exception("Tray GPU navigation failed.");
+        menu.Items["full"]!.PerformClick();
+        await Task.Delay(160);
+        if (await web.ExecuteScriptAsync("document.querySelector('dialog').open && state.active.p3.output===75") != "true")
+            throw new Exception("Tray confirmation failed.");
+        await web.ExecuteScriptAsync("document.querySelector('dialog').close()");
+        Console.WriteLine("PASS native tray navigation and confirmation");
+        foreach (var page in new[] { "modes", "gpu", "home", "curve", "dark", "modesDark", "sensors", "settings", "compact", "compactModes", "compactCurve" })
         {
             if (page == "compact")
             {
@@ -212,12 +293,6 @@ sealed class Dashboard : Form
             var result = await web.ExecuteScriptAsync($"window.preview('{page}')");
             if (result != "true") throw new Exception($"Preview failed on {page}: {result}");
             await Task.Delay(400);
-            if (page == "test")
-            {
-                if (await web.ExecuteScriptAsync("window.testResult") != "true")
-                    throw new Exception("Demo apply/reset failed");
-                break;
-            }
             using var file = File.Create($"fanspeed-{page}.png");
             await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
         }

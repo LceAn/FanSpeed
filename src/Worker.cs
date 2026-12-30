@@ -3,9 +3,9 @@ using System.Text.Json;
 
 namespace FanSpeed;
 
-record Request(string Action, string Id = "", Rule? Rule = null);
+record Request(string Action, string Id = "", Rule? Rule = null, FanSetting[]? Items = null, bool Boost = false);
 
-sealed class Worker(Action<string> post, bool demo, bool capture) : IDisposable
+sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : IDisposable
 {
     readonly BlockingCollection<Request> queue = new();
     Task? thread;
@@ -15,7 +15,7 @@ sealed class Worker(Action<string> post, bool demo, bool capture) : IDisposable
     {
         if (!queue.IsAddingCompleted) queue.TryAdd(request);
     }
-    void Publish(object state) => post(JsonSerializer.Serialize(state, Program.Json));
+    void Publish(object state, TrayState? info = null) => post(JsonSerializer.Serialize(state, Program.Json), info);
 
     void Loop()
     {
@@ -50,6 +50,29 @@ sealed class Worker(Action<string> post, bool demo, bool capture) : IDisposable
                         var sample = source.Read();
                         controller.Tick(sample);
                         string? message = null;
+                        string? completed = null;
+                        if (request?.Action is "batch" or "endBoost")
+                        {
+                            completed = request.Id;
+                            try
+                            {
+                                var items = request.Items ?? [];
+                                if (request.Action == "endBoost")
+                                {
+                                    controller.EndBoost(sample, items.Select(x => x.Id));
+                                    message = controller.Warning ?? "已结束临时全速";
+                                }
+                                else
+                                {
+                                    controller.ApplyBatch(sample, items, request.Boost);
+                                    message = items.All(x => x.Rule == null)
+                                        ? $"已请求 {items.Length} 个通道恢复自动控制"
+                                        : demo ? $"已切换 {items.Length} 个演示通道" : $"已向 {items.Length} 个通道发送指令";
+                                }
+                                if (controller.PendingReset.Count > 0) message = "部分通道复位失败，正在重试。";
+                            }
+                            catch (Exception ex) { message = ex.Message; }
+                        }
                         if (request?.Action == "apply" && request.Rule != null)
                         {
                             try
@@ -59,11 +82,14 @@ sealed class Worker(Action<string> post, bool demo, bool capture) : IDisposable
                             }
                             catch (Exception ex) { message = ex.Message; }
                         }
+                        // Simulator writes are instantaneous. Real drivers report the measured
+                        // duty on the next poll, independently of the requested percentage.
+                        if (source is DemoSource simulator) sample = simulator.ReadBack();
                         Publish(new
                         {
-                            sample, controller.Active, message, controller.Warning,
+                            sample, controller.Active, controller.BoostSeconds, message, completed, controller.Warning,
                             pending = controller.PendingReset.Count, demo, capture, admin = Program.Admin, history
-                        });
+                        }, TrayState.From(sample, controller));
                         history.Clear();
                         queue.TryTake(out request, capture ? Timeout.Infinite : 1000);
                     }

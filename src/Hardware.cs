@@ -96,10 +96,11 @@ sealed class DemoSource : IHardwareSource
 {
     readonly Dictionary<string, int> duty = new();
     int tick;
-    readonly string[] names = ["CPU 风扇", "机箱前置", "机箱后置", "显卡风扇"];
-    public Sample Read()
+    readonly string[] names = ["CPU 风扇", "机箱前置", "机箱后置", "显卡风扇 1", "显卡风扇 2"];
+    public Sample Read() => At(++tick);
+    public Sample ReadBack() => At(tick);
+    Sample At(int t)
     {
-        int t = ++tick;
         double Wave(double x) => Math.Sin(x * .23) * 3.2 + Math.Sin(x * .51) * 1.7 + Math.Cos(x * .09) * 2;
         Reading[] temps = [
             new("cpu", "CPU Package", "CPU", "cpu", Math.Round(49 + Wave(t), 1)),
@@ -107,13 +108,13 @@ sealed class DemoSource : IHardwareSource
             new("board", "主板", "Super I/O", "board", 35),
             new("vrm", "供电模块", "Super I/O", "board", 39)
         ];
-        int[] defaults = [56, 42, 46, 35];
-        int[] rates = [23, 21, 22, 26];
+        int[] defaults = [56, 42, 46, 35, 35];
+        int[] rates = [23, 21, 22, 26, 25];
         List<Port> ports = [];
         List<Reading> fans = [];
         for (var i = 0; i < names.Length; i++)
         {
-            string id = $"p{i}", device = i == 3 ? "GPU" : "Super I/O", group = i == 3 ? "gpu" : "board";
+            string id = $"p{i}", device = i >= 3 ? "GPU" : "Super I/O", group = i >= 3 ? "gpu" : "board";
             int percent = duty.GetValueOrDefault(id, defaults[i]);
             ports.Add(new(id, names[i], device, group, percent, 30, 100));
             fans.Add(new($"f{i}", names[i], device, group, percent * rates[i] + Math.Round(Wave(t + i * 5) * 6)));

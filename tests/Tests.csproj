@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../src/Controller.cs" Link="Controller.cs" />
+    <Compile Include="../src/TrayState.cs" Link="TrayState.cs" />
+    <Compile Include="../src/Activation.cs" Link="Activation.cs" />
   </ItemGroup>
 </Project>
