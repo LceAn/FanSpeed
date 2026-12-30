@@ -1,0 +1,8 @@
+.dev/
+**/bin/
+**/obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.WebView2/
