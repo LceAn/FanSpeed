@@ -1,37 +1,43 @@
 # FanSpeed
 
-一个独立的 Windows 风扇控制台。实时查看 CPU、GPU 温度和风扇转速，给每个通道单独设置固定占空比或温控曲线。
+[![Windows](https://github.com/LceAn/FanSpeed/actions/workflows/windows.yml/badge.svg)](https://github.com/LceAn/FanSpeed/actions/workflows/windows.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)
 
-[下载 Windows x64 便携版](https://github.com/LceAn/FanSpeed/releases/latest) · [查看源码](https://github.com/LceAn/FanSpeed) · [反馈兼容性问题](https://github.com/LceAn/FanSpeed/issues)
+English · [简体中文](README.zh-CN.md)
 
-![浅色仪表盘，使用演示数据](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dashboard.png)
+A standalone Windows dashboard for CPU and GPU temperatures and fan speeds. Set a fixed duty cycle or a temperature curve for each control channel.
 
-## 快速开始
+[Download for Windows x64](https://github.com/LceAn/FanSpeed/releases/latest) · [Source](https://github.com/LceAn/FanSpeed) · [Report a compatibility issue](https://github.com/LceAn/FanSpeed/issues)
 
-1. 从 Release 下载 `FanSpeed-v0.1.0-win-x64.zip`，解压后运行 `FanSpeed.exe`。程序包含 .NET 10 桌面运行时，还需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
-2. 首次启动只监测。看不到 CPU 温度或主板通道时，可以退出后以管理员身份重新打开。硬件是否支持调速取决于主板、显卡、固件及驱动。
-3. 打开「风扇控制」，按实际接线选择控制通道和转速传感器。两者编号可能不同。转速配对仅用于显示，没有配对的通道显示「—」。
-4. 退出其他调速工具，再选择温度源和策略。点击「保存到本机」会保留参数。点击「应用设置」并确认后才会发送调速指令。检查实际转速和温度是否符合预期。
-5. 「恢复自动」释放当前通道。「设置 → 恢复全部」或托盘菜单可释放所有已接管通道。正常退出也会请求恢复硬件默认控制。开启关闭到托盘后，需要使用托盘中的「退出」。
+![Light dashboard in demo mode](docs/dashboard.png)
 
-程序不会读取或迁移其他风扇工具的配置。应用偏好保存在 `%LOCALAPPDATA%\FanSpeed`。每次启动都需要手动应用调速策略。
+## Quick start
 
-## 温度与控制
+1. Download `FanSpeed-v0.1.0-win-x64.zip` from Releases, extract it and run `FanSpeed.exe`. The package includes the .NET 10 Desktop Runtime. Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if needed.
+2. FanSpeed starts in monitoring mode. If CPU temperatures or motherboard channels are missing, exit and try running as administrator. Control support depends on the motherboard, graphics card, firmware and drivers.
+3. Open Fan Control (风扇控制). Match each channel to its RPM sensor using the physical wiring. The numbers may differ. The pairing only affects the display. Unpaired channels show “—”.
+4. Exit other fan utilities. Select the temperature source and control policy. Save locally (保存到本机) stores the parameters. FanSpeed sends commands only after you select Apply settings (应用设置) and confirm. Check the resulting temperatures and RPM.
+5. Restore automatic control (恢复自动) releases the selected channel. Use Settings → Restore all (设置 → 恢复全部) or the tray menu to release every channel. A normal exit also requests a return to hardware control. If closing the window minimizes it to the tray, choose Exit (退出) from the tray menu.
 
-![温控曲线编辑器](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/curve.png)
+FanSpeed stores preferences in `%LOCALAPPDATA%\FanSpeed`. It leaves other fan utilities’ settings alone. Apply your policy manually each time you start the app.
 
-- 提供静音、均衡、性能三组起点。拖动六个节点或输入数值即可编辑。节点之间线性插值，超出范围采用最近端点。降温回差可设为 0–6 °C。
-- 仪表盘优先显示 CPU Package / Core Max 和 GPU Core 等读数。曲线的「CPU / GPU 最高温度」会选取可用 CPU 和 GPU 绝对温度中的最大值，可能包含显卡热点。单独选择其他温度源时，主板通道仍检查 CPU，显卡通道仍检查对应显卡。
-- 固定转速指固定占空比，并非闭环恒定 RPM。下限取 30% 与设备下限中的较高者，实际起转值因风扇而异。请先确认最低稳定转速，不要将未确认用途的接口当作风扇调节。
-- 所选温度或保护温度达到 85 °C 时请求 100% 输出，降至 80 °C 以下时退出高温状态。这些值是软件默认值，不能替代硬件温度保护。
-- 缺少必要温度、读数持续偏离目标、出现控制冲突或驱动异常时，程序尝试释放通道。占空比反馈连续 6 次缺失或与上一条指令相差超过 8 个百分点，会触发释放。
-- 程序检测到 FanControl 或其服务时会锁定写入。其他控制工具仍需自行关闭。驱动可能忽略命令，进程被强制结束时也可能来不及复位。若控制未能恢复，请检查风扇并重启机器。
+## Temperature and control
 
-![深色仪表盘，使用演示数据](https://raw.githubusercontent.com/LceAn/FanSpeed/main/docs/dark.png)
+![Temperature curve editor](docs/curve.png)
 
-## 开发与验证
+- Start from the Quiet, Balanced or Performance preset. Drag six points or enter their values. The curve interpolates linearly between points and uses the nearest endpoint outside the range. Cooling hysteresis is adjustable from 0 to 6 °C.
+- The dashboard prioritizes CPU Package / Core Max and GPU Core. The maximum CPU/GPU option uses the highest available absolute CPU or GPU temperature, which may include a GPU hotspot. Even with a different source selected, motherboard channels still check the CPU and graphics channels still check their own GPU.
+- Fixed mode sets a duty cycle. Actual RPM can vary. The lower limit is the greater of 30% and the device minimum. Check that each fan starts and runs reliably at the intended minimum. Identify each header before adjusting it.
+- At 85 °C or higher on the selected or protective sensor, FanSpeed requests 100% output. It leaves high-temperature mode below 80 °C. These software defaults are no substitute for hardware thermal protection.
+- FanSpeed attempts to release the channel if a required temperature is missing, feedback remains off target, another controller conflicts or a driver fails. Six consecutive feedback readings that are missing or differ from the previous command by more than eight percentage points trigger a release.
+- FanSpeed blocks writes if it detects FanControl or its service. Close other controllers yourself. A driver may ignore a command, and forced termination can prevent a reset. If automatic control does not resume, check the fans and restart the computer.
 
-使用 Windows x64、.NET 10 SDK 和 PowerShell 7。Web 界面作为资源嵌入可执行文件，运行时无需本地服务器或 Node.js。
+![Dark dashboard in demo mode](docs/dark.png)
+
+## Development and verification
+
+Use Windows x64, the .NET 10 SDK and PowerShell 7. The executable embeds the web UI. Running it requires neither a local server nor Node.js.
 
 ```powershell
 dotnet run --project src -- --demo
@@ -39,13 +45,15 @@ dotnet run --project tests -c Release
 ./scripts/Package.ps1
 ```
 
-- `FanSpeed.exe --demo` 使用独立的模拟后端，可以试用编辑、应用和恢复操作。
-- `FanSpeed.exe --probe | Out-String` 只读采样，向标准输出写入 JSON 后退出。结果可能包含设备名称，分享前请检查。
-- `FanSpeed.exe --capture | Out-String` 在演示后端跑 WebView2 界面测试，并在当前目录生成截图。建议在空目录执行。
-- 发布产物位于 `artifacts/`。校验时将 `Get-FileHash <ZIP路径> -Algorithm SHA256` 的结果与 Release 附带的 `.sha256` 文件对照。
+- `FanSpeed.exe --demo` uses an isolated simulation to try editing, applying and restoring settings.
+- `FanSpeed.exe --probe | Out-String` takes a read-only sample, writes JSON to standard output and exits. Check for device names before sharing it.
+- `FanSpeed.exe --capture | Out-String` runs WebView2 UI tests against the demo backend and writes screenshots to the current directory. Use an empty directory.
+- Find packages in `artifacts/`. Compare `Get-FileHash <ZIP-path> -Algorithm SHA256` with the `.sha256` file attached to the release.
 
-首版覆盖 LibreHardwareMonitor 暴露的 Super I/O 和部分显卡风扇通道。不同机型上的真实写入与复位需要分别验证。截图全部来自演示模式。
+The first release covers Super I/O and some GPU fan channels exposed by LibreHardwareMonitor. Each hardware model needs separate checks for control and restoration. All screenshots use demo data.
 
-## 开源
+## License and credits
 
-原始代码按 [MIT](LICENSE) 发布。硬件访问使用 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)，依赖说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。功能设计参考 [Fan Control](https://getfancontrol.com/)，桌面布局参考 [FlClash](https://github.com/concord-net/FlClash)。本项目独立开发。
+Original code is available under the [MIT license](LICENSE). Hardware access uses [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). See [THIRD-PARTY.md](THIRD-PARTY.md) for dependencies. [Fan Control](https://getfancontrol.com/) inspired the feature set, and [FlClash](https://github.com/concord-net/FlClash) inspired the desktop layout. FanSpeed is an independent project.
+
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
