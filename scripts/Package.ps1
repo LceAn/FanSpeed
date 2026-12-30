@@ -13,7 +13,17 @@ try {
     dotnet run --project tests -c Release
     dotnet publish src -c Release -r win-x64 --self-contained true -o "$dir/publish" -p:ContinuousIntegrationBuild=true
     Copy-Item "$dir/publish/FanSpeed.exe" -Destination $out
-    Copy-Item LICENSE,README.md,THIRD-PARTY.md -Destination $out
+    Copy-Item LICENSE,README.md,README.zh-CN.md,CHANGELOG.md,ROADMAP.md,THIRD-PARTY.md -Destination $out
+    New-Item -ItemType Directory -Path "$out/docs" | Out-Null
+    $guides = @('README.md', 'README.zh-CN.md')
+    $screens = foreach ($guide in $guides) {
+        $text = Get-Content $guide -Raw
+        if (!$text.Contains("$name.zip")) { throw "Outdated download name in $guide" }
+        foreach ($match in [regex]::Matches($text, '\((docs/[a-z-]+\.png)\)')) { $match.Groups[1].Value }
+    }
+    foreach ($image in ($screens | Sort-Object -Unique)) {
+        Copy-Item -LiteralPath $image -Destination "$out/docs"
+    }
     Copy-Item licenses/*.txt -Destination "$out/licenses"
     $assets = Get-Content src/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable
     $packages = $assets.packageFolders.Keys | Select-Object -First 1
