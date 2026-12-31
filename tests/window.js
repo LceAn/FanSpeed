@@ -46,7 +46,11 @@
     const afterGap={...initial,elapsedMs:initial.elapsedMs+4000};
     update(afterGap);
     check(samples.slice(-4,-1).every(s=>s===null) && card('f0').querySelectorAll('.fanTrace path[stroke]').length===2,'trend never bridges a missing second');
+    const thinHistory=[initial.sample,null,initial.sample,null,initial.sample,null];
+    update({...initial,session:22,history:thinHistory});
+    check(card('f0').querySelectorAll('.fanTrace rect').length===4 && card('f5').querySelectorAll('.fanTrace rect').length===4,'sparse samples only draw observed seconds, including zeros');
     update(initial);
+    check(!card('f0').querySelector('.fanTrace rect') && !!card('f0').querySelector('.fanTrace path[stroke]'),'normal sensor cadence restores line charts');
     for(const fan of cards()){
       const rotor=fan.querySelector('.fanWheel'), spin=rotor.getAnimations()[0];
       if(!spin || fan.dataset.state!=='running')continue;
@@ -105,7 +109,9 @@
     // Cover a dual-socket board using anonymous sensor labels and no pairing.
     // The fixture only runs inside the isolated capture backend.
     window.testBoardLayout=()=>{
-      update(realShape);
+      const history=Array.from({length:59},(_,i)=>i%2?{...realShape.sample,fans:realShape.sample.fans.map((f,j)=>
+        ({...f,value:f.value?Math.round(f.value+Math.sin(i*.24+j)*19+Math.cos(i*.41)*11):0}))}:null);
+      update({...realShape,session:'test'+innerWidth,history});
       go('fans');
       return cards().length===6 && all('#freeOutputs button').length===5;
     };

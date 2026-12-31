@@ -92,6 +92,13 @@ test('individual RPM history has gaps, never carries readings across devices and
   assert.deepEqual(F.series(samples,f1,3),[null,0,1001]);
   assert.deepEqual(F.series(samples,f2),[0,0,null,null,null]);
 });
+test('sparse hardware samples switch to bars while isolated gaps leave the line style intact',()=>{
+  assert.equal(F.sparse([1100]),false);
+  assert.equal(F.sparse([0,null,0,null,0,null,0]),true);
+  assert.equal(F.sparse([null,null,null]),false);
+  assert.equal(F.sparse([1400,1398,1392,null,null,1432,1408]),false);
+  assert.equal(F.sparse([1200,null,1290,null,null,1210,1203,null,1204]),true);
+});
 test('separate temperatures for two CPUs and multiple graphics cards prefer package and core sensors',()=>{
   const temp=(id,name,value,device,group='cpu')=>reading(id,name,value,device,group);
   const temps=[temp('1','CPU Package',55,'Xeon · /0'),temp('2','Core #1',68,'Xeon · /0'),

@@ -2,6 +2,9 @@ using FanSpeed;
 using static System.Console;
 
 int checks = 0;
+Check(Sampling.Delay(0) == 1000 && Sampling.Delay(310) == 690, "sampling wait includes sensor read time");
+Check(Sampling.Delay(750) == 250 && Sampling.Delay(1200) == 400, "slow devices keep a rest period");
+Check(Sampling.Delay(15_000) == 1000 && Sampling.Delay(long.MaxValue) == 1000, "no catch-up bursts after a pause");
 void Check(bool ok, string name)
 {
     if (!ok) throw new Exception(name);

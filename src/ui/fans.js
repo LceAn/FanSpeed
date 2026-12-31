@@ -121,6 +121,19 @@ const FanBoard = (() => {
     markup.set(el,value);
   }
 
+  function bars(values,min,max,id){
+    const width=260/60;
+    const columns=values.map((value,i)=>{
+      if(value==null)return '';
+      const x=(60-values.length+i)*width+.55;
+      const h=2+33*(value-min)/(max-min);
+      return `<rect x="${x.toFixed(2)}" y="${(35-h).toFixed(2)}" width="3.25" height="${h.toFixed(2)}" rx="1.6"/>`;
+    }).join('');
+    return `<defs><linearGradient id="${id}" x2="0" y2="1">
+      <stop stop-color="var(--trace)" stop-opacity=".95"/><stop offset="1" stop-color="var(--trace)" stop-opacity=".28"/>
+    </linearGradient></defs><g fill="url(#${id})">${columns}</g>`;
+  }
+
   function updateCard(el,card,i,unpaired){
     const {source,rpm,status,control,role,links}=card;
     const active=control && state.active[control.id];
@@ -172,7 +185,7 @@ const FanBoard = (() => {
     const pad=Math.max(45,(hi-lo)*.18);
     const min=Math.max(0,lo-pad);
     const max=hi+pad;
-    const path=plot(values,260,35,min,max,'var(--trace)','rpmFill'+i,60);
+    const path=FanModel.sparse(values)?bars(values,min,max,'rpmFill'+i):plot(values,260,35,min,max,'var(--trace)','rpmFill'+i,60);
     html(line,path);
     write(title,`近 ${values.length} 秒 · 最低 ${num(lo)} RPM · 最高 ${num(hi)} RPM · 有效 ${valid.length} 秒`);
   }

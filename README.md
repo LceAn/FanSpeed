@@ -37,7 +37,9 @@ Open Organize fans (整理风扇) to set locations and display names in one plac
 
 ![Review fan locations, names and tachometer links together](docs/organize.png)
 
-[Dark fan overview](docs/fans-dark.png)
+The chart uses bars when readings are too far apart for a continuous line. Each bar represents a measured second. Missing seconds stay blank.
+
+[Dark fan overview](docs/fans-dark.png) · [Unidentified headers with slower polling](docs/board.png)
 
 ## Quick modes
 

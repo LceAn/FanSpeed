@@ -72,6 +72,18 @@ const FanModel = (() => {
     });
   }
 
+  // A line needs adjacent samples. Use discrete bars when most observations
+  // would otherwise be single dots, preserving empty time slots.
+  function sparse(values) {
+    let valid=0,adjacent=0;
+    values.forEach((v,i)=>{
+      if(v==null)return;
+      valid++;
+      if(i && values[i-1]!=null)adjacent++;
+    });
+    return valid>=3 && adjacent*2<valid;
+  }
+
   function temperatures(sensors) {
     const readings=[];
     for(const group of ['cpu','gpu']){
@@ -89,6 +101,6 @@ const FanModel = (() => {
     return readings;
   }
 
-  return {key,speed,detect,track,inventory,summary,series,temperatures};
+  return {key,speed,detect,track,inventory,summary,series,sparse,temperatures};
 })();
 if (typeof module!=='undefined') module.exports=FanModel;

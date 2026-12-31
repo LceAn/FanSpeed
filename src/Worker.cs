@@ -50,6 +50,7 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                     while (!queue.IsCompleted)
                     {
                         if (request?.Action == "scan") break;
+                        var frameStart = clock.ElapsedMilliseconds;
                         if (request?.Action == "stop") controller.Stop(request.Id);
                         if (request?.Action == "reset") controller.StopAll();
                         var sample = source.Read();
@@ -97,7 +98,7 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                             session, elapsedMs = capture ? captureFrame++ * 1000 : clock.ElapsedMilliseconds
                         }, TrayState.From(sample, controller));
                         history.Clear();
-                        queue.TryTake(out request, capture ? Timeout.Infinite : 1000);
+                        queue.TryTake(out request, capture ? Timeout.Infinite : Sampling.Delay(clock.ElapsedMilliseconds - frameStart));
                     }
                 }
                 catch (Exception ex)
