@@ -14,12 +14,14 @@ const byId=(inventory,id)=>inventory.cards.find(c=>c.source.id===id);
 test('only explicit hardware labels identify CPU, GPU, chassis and auxiliary devices',()=>{
   const expected = {
     'CPU_FAN1':'cpu', 'CPU OPT':'cpu', 'Processor Fan':'cpu', 'CPU 2 风扇':'cpu',
+    'GPU_FAN2':'gpu', '显卡风扇 1':'gpu', 'VGAPUMP':'other',
     '机箱前置':'case', 'System Fan #3':'case', 'CHA_FAN2':'case', 'SYS FAN':'case',
     'Case Rear':'case', 'CHASSIS_FAN':'case','CPU PUMP':'other','水泵':'other',
     'Fan #1':'board','Fan #2':'board','AUXFAN':'board','Other':'board'
   };
   for(const [name,role] of Object.entries(expected)) assert.equal(F.detect({...f1,name}),role,name);
   assert.equal(F.detect({...gfx,name:'Fan #1'}),'gpu');
+  assert.equal(F.detect({...f1,group:'cpu'}),'cpu');
   assert.equal(F.detect(f1,p2),'board');
   assert.equal(F.detect(f1,{...p2,name:'CPU_FAN'}),'cpu');
 });
@@ -43,7 +45,7 @@ test('swapped ports use explicit assignments, shared tachometers never duplicate
   assert.equal(byId(shared,'t1').status,'zero');
 });
 test('unknown, invalid, zero, stopped and running readings are not interchangeable',()=>{
-  for(const value of [undefined,null,'0',NaN,-1,Infinity]) assert.equal(F.speed(value),null);
+  for(const value of [undefined,null,'0',NaN,-1,Infinity,1000001]) assert.equal(F.speed(value),null);
   assert.equal(F.speed(0),0);
   assert.equal(F.speed(1200.6),1201);
   const state=F.inventory({fans:[{...f1,value:null},f2],ports:[]},{},()=>null);

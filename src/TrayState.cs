@@ -18,7 +18,7 @@ public sealed record TrayState(int? Cpu, int? Gpu, int Ports, int GpuPorts, int 
             sample.Ports.Count(p => p.Group == "gpu"), controller.Active.Count,
             sample.Blocked, controller.PendingReset.Count,
             controller.BoostSeconds.Values.DefaultIfEmpty().Max(),
-            sample.Fans.Count(f => f.Value is >= .5 and < double.PositiveInfinity), sample.Fans.Length);
+            sample.Fans.Count(f => f.Value is >= .5 and <= 1_000_000), sample.Fans.Length);
     }
 
     public static string Degrees(int? t) => t is null ? "—" : $"{t}°";

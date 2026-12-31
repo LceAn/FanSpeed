@@ -3,6 +3,7 @@
 const FanBoard = (() => {
 
   const kindName={cpu:'CPU',case:'机箱',gpu:'GPU',board:'主板',other:'其他'};
+  const typeName={cpu:'CPU 风扇',case:'机箱风扇',gpu:'显卡风扇',board:'主板 · 待标注',other:'其他设备'};
   const statusName={running:'运转中',zero:'零转速',unknown:'无读数',offline:'已离线',unpaired:'未配对'};
   const statusHint={
     zero:'传感器报告 0 RPM，可能是停转模式或接口未接风扇。',
@@ -99,7 +100,9 @@ const FanBoard = (() => {
         </div>
         ${artwork(role,'rotor'+i)}
       </div>
-      <svg class="fanTrace" aria-hidden="true" viewBox="0 0 260 38" preserveAspectRatio="none"></svg>
+      <svg class="fanTrace" role="img" viewBox="0 0 260 38" preserveAspectRatio="none">
+        <title></title><g transform="translate(0 1)" pointer-events="none"></g>
+      </svg>
       <div class="fanActions">
         <span class="fanMode clip"></span>
         ${card.control?`<button class="fanLink" data-do="port" data-id="${esc(card.control.id)}"
@@ -111,11 +114,14 @@ const FanBoard = (() => {
   function write(el, value){
     if(el.textContent!==value)el.textContent=value;
   }
+  const markup=new WeakMap();
   function html(el,value){
-    if(el.innerHTML!==value)el.innerHTML=value;
+    if(markup.get(el)===value)return;
+    el.innerHTML=value;
+    markup.set(el,value);
   }
 
-  function updateCard(el,card,i){
+  function updateCard(el,card,i,unpaired){
     const {source,rpm,status,control,role,links}=card;
     const active=control && state.active[control.id];
     const seconds=control && state.boostSeconds[control.id];
@@ -125,17 +131,17 @@ const FanBoard = (() => {
     badge.title=statusHint[status]||'检测到有效转速';
     write(el.querySelector('.fanRpm'),num(rpm));
     const duty=el.querySelector('.fanDuty');
-    const part=role==='board'?'主板 · 待标注':kindName[role];
+    const part=typeName[role];
     const dutyLabel=control ? '占空比 '+pct(control.value) :
-      links.length>1 ? '关联 '+links.length+' 路控制' : role==='board' ? part : part+' · 仅测速';
+      links.length>1 ? '关联 '+links.length+' 路控制' : part;
     write(duty,dutyLabel);
     duty.title=control?`${part} · ${control.name} · 实际占空比 ${pct(control.value)}`:dutyLabel;
 
     const mode=el.querySelector('.fanMode');
-    let description=role==='board'?'未配对':kindName[role]+' 风扇';
+    let description=unpaired.some(port=>port.device===source.device)?'未配对':'仅测速';
     if(links.length>1)description='共用转速读数';
     if(control) {
-      description=!active?'硬件自动':active.hot?'高温保护 · 100%':
+      description=!active?'未接管':active.hot?'高温保护 · 100%':
         seconds!=null?'临时全速 · '+duration(seconds):
         active.rule.mode==='fixed'?'固定 · '+pct(active.output):active.rule.profile+' · '+pct(active.output);
     }
@@ -154,16 +160,21 @@ const FanBoard = (() => {
       if(animation && Math.abs(animation.playbackRate-rate)>.012)animation.updatePlaybackRate(rate);
     }
     const trace=el.querySelector('.fanTrace');
+    const line=trace.querySelector('g'), title=trace.querySelector('title');
     const values=card.tach?FanModel.series(samples,source):[];
     const valid=values.filter(v=>v!==null);
-    if(!valid.length){trace.replaceChildren();return;}
+    if(!valid.length){
+      write(title,'暂无有效转速读数');
+      html(line,'');
+      return;
+    }
     const lo=Math.min(...valid),hi=Math.max(...valid);
     const pad=Math.max(45,(hi-lo)*.18);
     const min=Math.max(0,lo-pad);
     const max=hi+pad;
     const path=plot(values,260,35,min,max,'var(--trace)','rpmFill'+i,60);
-    html(trace,`<g transform="translate(0 1)">${path}</g>`);
-    trace.setAttribute('aria-label',`最近 ${values.length} 次采样，${num(lo)} 至 ${num(hi)} RPM`);
+    html(line,path);
+    write(title,`近 ${values.length} 秒 · 最低 ${num(lo)} RPM · 最高 ${num(hi)} RPM · 有效 ${valid.length} 秒`);
   }
   function portMarkup(p){
     return `<button data-do="port" data-id="${esc(p.id)}" title="${esc(p.device)} · 打开风扇控制">
@@ -199,15 +210,16 @@ const FanBoard = (() => {
          <div>${unpaired.map(portMarkup).join('')}</div>
       </section>`:'';
     }
-    cards.forEach((card,i)=>updateCard(grid.children[i],card,i));
+    cards.forEach((card,i)=>updateCard(grid.children[i],card,i,unpaired));
     const buttons=$('freeOutputs').querySelectorAll('button');
     unpaired.forEach((p,i)=>{
       write(buttons[i].querySelector('b'),pct(p.value));
       buttons[i].classList.toggle('active',!!state.active[p.id]);
     });
-    const hint=cards.some(c=>c.role==='board')?'主板未标明用途，可在「整理风扇」中分类。':
-      zero?'0 RPM 可能表示风扇停转或接口未接风扇。':'';
-    html($('fanLegend'),cards.length?`<span>${icon('sensors',16)}转速趋势 · 最近 60 次采样</span><span>${hint}</span>`:'');
+    const hints=[];
+    if(zero)hints.push('0 RPM 可能是停转或空接口。');
+    if(cards.some(c=>c.role==='board'))hints.push('可在「整理风扇」标注主板接口。');
+    html($('fanLegend'),cards.length?`<span>${icon('sensors',16)}转速趋势 · 近 60 秒</span><span>${hints.join('')}</span>`:'');
     document.querySelectorAll('dialog[open] .fanEntry[data-source]').forEach(row=>{
       const card=cards.find(c=>FanModel.key(c.source)===row.dataset.key);
       if(card)write(row.querySelector('.entryRpm'),num(card.rpm)+' RPM');

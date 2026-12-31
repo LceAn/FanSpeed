@@ -5,13 +5,14 @@
 const FanModel = (() => {
   const roles = ['cpu','gpu','case','board','other'];
   const key = reading => JSON.stringify([reading.device, reading.id]);
-  const speed = value => Number.isFinite(value) && value>=0 ? Math.round(value) : null;
+  const speed = value => Number.isFinite(value) && value>=0 && value<=1000000 ? Math.round(value) : null;
 
   function detect(sensor,control) {
     if(sensor.group==='gpu')return 'gpu';
     const name=[sensor.name,control?.name].join(' ').replace(/[_#-]/g,' ');
     if(/pump|水泵|泵速/i.test(name))return 'other';
-    if(/\b(cpu|processor)\s*\d*\s*(fan|opt|cooler|风扇|散热)|处理器|中央处理器/i.test(name)) return 'cpu';
+    if(sensor.group==='cpu'||/\b(cpu|processor)\s*\d*\s*(fan|opt|cooler|风扇|散热)|处理器/i.test(name))return 'cpu';
+    if(/\b(gpu|vga)\s*\d*\s*(fan|cooler|风扇)|显卡风扇/i.test(name))return 'gpu';
     if(/\b(sys(?:tem)?|cha(?:ssis)?)\s*\d*\s*fan|\b(case|chassis)\b|机箱|机壳|系统风扇/i.test(name)) return 'case';
     return 'board';
   }

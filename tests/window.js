@@ -40,6 +40,13 @@
     check(['cpu','gpu','case'].every(role=>find('.fanCard[data-role="'+role+'"] .fanWheel')),'three fan families');
     check(!document.getElementById('heroFan'),'no single-sensor selector on overview');
     check(cards().every(c=>c.querySelector('.fanTrace')&&c.querySelector('.fanRpm')),'readings and trend on every card');
+    check(cards().every(c=>c.querySelector('.fanTrace[role=img] title')?.textContent.includes('RPM')),'accessible trend range on every card');
+    check(card('f5').querySelector('.fanMode').textContent==='仅测速','tachometer without a controller is labelled explicitly');
+    check(find('#fanLegend').textContent.includes('60 秒'),'timeline is expressed in seconds');
+    const afterGap={...initial,elapsedMs:initial.elapsedMs+4000};
+    update(afterGap);
+    check(samples.slice(-4,-1).every(s=>s===null) && card('f0').querySelectorAll('.fanTrace path[stroke]').length===2,'trend never bridges a missing second');
+    update(initial);
     for(const fan of cards()){
       const rotor=fan.querySelector('.fanWheel'), spin=rotor.getAnimations()[0];
       if(!spin || fan.dataset.state!=='running')continue;
@@ -123,6 +130,7 @@
     update(realShape);
     check(cards().length===6 && all('#freeOutputs button').length===5,'unpaired controls have their own row, no duplicate sensors');
     check(all('.fanCard[data-role=board]').length===5 && card('sensor0').querySelector('.fanName').textContent.trim()==='Fan #1','generic names remain unassigned');
+    check(card('sensor0').querySelector('.fanMode').textContent==='未配对' && find('#fanLegend').textContent.includes('0 RPM'),'unassigned, zero and read-only stay distinct');
     check(card('sensor-gpu').querySelector('[data-do=port]').dataset.id==='out5','one-to-one GPU pairing');
     check(find('#fanTemps').textContent.includes('CPU 2'),'both processor temperatures visible');
     click('organizeFans');
