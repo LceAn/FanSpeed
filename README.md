@@ -6,15 +6,15 @@
 
 English · [简体中文](README.zh-CN.md)
 
-FanSpeed monitors CPU and GPU temperatures and controls fan speeds on Windows. Switch the whole PC to a preset, adjust just the graphics card, or draw a custom curve for each channel. The app interface is in Simplified Chinese.
+FanSpeed shows live fan speeds and CPU and GPU temperatures together on Windows. Switch the whole PC to a preset, adjust just the graphics card, or draw a custom curve for each channel. The app interface is in Simplified Chinese.
 
 [Download for Windows x64](https://github.com/LceAn/FanSpeed/releases/latest) · [Source](https://github.com/LceAn/FanSpeed) · [Report a compatibility issue](https://github.com/LceAn/FanSpeed/issues)
 
-![Quick modes with a balanced motherboard curve and 75% GPU duty](docs/modes.png)
+![Fan overview with a blue CPU cooler, two green GPU fans and three orange case fans](docs/fans.png)
 
 ## Quick start
 
-1. Download `FanSpeed-v0.2.0-win-x64.zip` from Releases, extract it and run `FanSpeed.exe`. The package includes the .NET 10 Desktop Runtime. Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if needed.
+1. Download `FanSpeed-v0.3.0-win-x64.zip` from Releases, extract it and run `FanSpeed.exe`. The package includes the .NET 10 Desktop Runtime. Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if needed.
 2. FanSpeed starts in monitoring mode. If CPU temperatures or motherboard channels are missing, exit and try running as administrator. Control support depends on the motherboard, graphics card, firmware and drivers.
 3. Exit other fan utilities. Check the wiring and the minimum stable speed for each fan. Some motherboard headers can be unused or connected to pumps. Use Custom selection (自选通道) to exclude them.
 4. On Quick modes (快捷模式), select a group, choose a preset, review the channels and confirm. Check the measured values against the requested duty. Moving a slider or switching tabs leaves the hardware alone.
@@ -22,7 +22,26 @@ FanSpeed monitors CPU and GPU temperatures and controls fan speeds on Windows. S
 
 FanSpeed stores preferences in `%LOCALAPPDATA%\FanSpeed`. It leaves other fan utilities’ settings alone. Apply your policy manually each time you start the app.
 
+## Read all fans at once
+
+The default view (风扇总览) shows a card for each RPM sensor and separate temperatures for each CPU and GPU. Rotor motion gives a relative indication of speed. Hover over a 60-second trend to see the lowest and highest RPM and the number of valid seconds. Choose Settings → Startup page (设置 → 启动页面) to start on Quick modes instead.
+
+| On the card | Meaning |
+| --- | --- |
+| Blue fins, green shroud, orange mesh | CPU, GPU and case fans respectively. Unidentified motherboard headers keep names such as `Fan #1` and use a violet card. |
+| 零转速 | The sensor reported 0 RPM. The fan may be idle or the header unused. |
+| 无读数, 已离线 | The sensor returned no valid reading or disappeared. A dash replaces the speed and the chart shows a gap. Rescan to refresh the list. |
+| 未配对, 仅测速 | The tachometer and control can have different numbers. Unpaired outputs appear separately with their duty readings. Devices exposing only controls get cards without RPM values. |
+
+Open Organize fans (整理风扇) to set locations and display names in one place. Leave a name blank to retain its original label or choose 自动 to restore automatic classification. Expand 关联转速与控制通道 to link sensors to outputs after verifying the wiring. Labels stay local and links only affect the displayed readings. On a paired card, 调节 opens the individual editor.
+
+![Review fan locations, names and tachometer links together](docs/organize.png)
+
+[Dark fan overview](docs/fans-dark.png)
+
 ## Quick modes
+
+![Quick modes with a balanced motherboard curve and 75% GPU duty](docs/modes.png)
 
 | Goal | Steps |
 | --- | --- |
@@ -40,9 +59,9 @@ FanSpeed stores preferences in `%LOCALAPPDATA%\FanSpeed`. It leaves other fan ut
 
 ## Taskbar and tray
 
-Right-click the **taskbar button** for six Windows Jump List tasks. Open quick modes, GPU fans, the dashboard or the individual editor, or review a full-speed or five-minute boost request. Windows controls Jump List availability and appearance. Both full-speed actions wait for confirmation in the main window.
+Right-click the **taskbar button** for seven Windows Jump List tasks. Open the fan overview, quick modes, GPU fans, dashboard or individual editor, or review a full-speed or five-minute boost request. Windows controls Jump List availability and appearance. Both full-speed actions wait for confirmation in the main window.
 
-Right-click the **notification area icon** to check temperatures, inspect control status, open modes, restore automatic control or exit. The menu follows the app's light or dark theme.
+Right-click the **notification area icon** for the number of spinning fans, temperatures and control status. Open the overview or modes, restore automatic control or exit. The menu follows the app's light or dark theme.
 
 | Light | Dark |
 | --- | --- |
@@ -66,7 +85,7 @@ Right-click the **notification area icon** to check temperatures, inspect contro
 
 ## Review and share sensor readings
 
-In a build from this branch, open **传感器** and select the last 1, 3 or 5 minutes.
+Open **传感器** and select the last 1, 3 or 5 minutes.
 Read the current, minimum, mean and maximum values alongside the number of valid
 seconds. Zero RPM counts as a real observation. Missing seconds leave gaps in the
 trend. Rescanning starts a new window.
@@ -88,14 +107,15 @@ Use Windows x64, the .NET 10 SDK and PowerShell 7. The JavaScript tests use Node
 
 ```powershell
 dotnet run --project src -- --demo
-node --test tests/modes.test.cjs
+node --test tests/modes.test.cjs tests/fans.test.cjs
 dotnet run --project tests -c Release
 ./scripts/Package.ps1
 ```
 
 - `FanSpeed.exe --demo` uses an isolated simulation to try editing, applying and restoring settings.
 - `FanSpeed.exe --probe | Out-String` takes a read-only sample, writes JSON to standard output and exits. Check for device names before sharing it.
-- `FanSpeed.exe --capture | Out-String` runs WebView2, native tray and Jump List tests with demo data. It writes screenshots and task icons to the current directory. Use an empty directory.
+- `FanSpeed.exe --fans` opens the fan overview in the running instance or launches a new one.
+- `FanSpeed.exe --capture | Out-String` runs WebView2, native tray and Jump List tests with demo data. It writes screenshots, a demo sensor report and task icons to the current directory. Use an empty directory.
 - Find packages in `artifacts/`. Compare `Get-FileHash <ZIP-path> -Algorithm SHA256` with the `.sha256` file attached to the release.
 
 FanSpeed covers Super I/O and some GPU fan channels exposed by LibreHardwareMonitor. Each hardware model needs separate checks for control and restoration. All screenshots use demo data.
