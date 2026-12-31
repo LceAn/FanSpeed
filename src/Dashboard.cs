@@ -172,6 +172,7 @@ sealed class Dashboard : Form
                 Home => ("index.html", "text/html"),
                 Home + "app.js" => ("app.js", "text/javascript"),
                 Home + "modes.js" => ("modes.js", "text/javascript"),
+                Home + "telemetry.js" => ("telemetry.js", "text/javascript"),
                 Home + "quick.js" => ("quick.js", "text/javascript"),
                 Home + "style.css" => ("style.css", "text/css"),
                 Home + "quick.css" => ("quick.css", "text/css"),
@@ -206,6 +207,10 @@ sealed class Dashboard : Form
                         worker.Start();
                         if (pendingNavigation != null) Navigate(pendingNavigation);
                         break;
+                    case "saveReport" when req.Report != null:
+                        // Leave the WebView callback before opening a native dialog.
+                        BeginInvoke(() => SaveReport(req.Report));
+                        break;
                     case "theme":
                         BackColor = req.Id == "dark" ? Color.FromArgb(23, 26, 33) : Color.FromArgb(244, 246, 251);
                         menu.SetDark(req.Id == "dark");
@@ -221,7 +226,7 @@ sealed class Dashboard : Form
                     case "apply" or "stop" or "reset" or "scan" or "batch" or "endBoost": worker.Send(req); break;
                 }
             }
-            catch (JsonException) { Post("{\"message\":\"配置格式错误\"}", null); }
+            catch (JsonException) { Notify("请求格式错误"); }
         };
         web.Navigate(Home);
         if (capture) await CapturePages(web);
@@ -230,6 +235,43 @@ sealed class Dashboard : Form
             await Task.Delay(15000);
             if (!closing && !started) Fail(new Exception("界面加载超时，请检查 WebView2 运行时。"));
         }
+    }
+
+    void Notify(string message)
+    {
+        if (!closing) view.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { message }));
+    }
+
+    bool savingReport;
+    void SaveReport(SensorReport report)
+    {
+        if (savingReport || closing) return;
+        savingReport = true;
+        try
+        {
+            string json = SensorReportFile.Serialize(report, demo || capture);
+            string path;
+            if (capture) path = Path.GetFullPath("fanspeed-demo-sensors.json");
+            else
+            {
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "保存脱敏采样报告",
+                    FileName = $"FanSpeed-{(demo ? "demo" : "monitor")}-{DateTime.Now:yyyyMMdd-HHmmss}.json",
+                    Filter = "JSON 文件 (*.json)|*.json", DefaultExt = "json", AddExtension = true,
+                    OverwritePrompt = true, RestoreDirectory = true, CheckPathExists = true
+                };
+                if (dialog.ShowDialog(this) != DialogResult.OK || closing) return;
+                path = dialog.FileName;
+            }
+            SensorReportFile.Save(path, json);
+            Notify("已保存脱敏采样报告");
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Notify("报告未保存，请重新预览或选择可写入的 JSON 文件位置");
+        }
+        finally { savingReport = false; }
     }
 
     async Task CapturePages(CoreWebView2 web)
@@ -283,7 +325,7 @@ sealed class Dashboard : Form
             throw new Exception("Tray confirmation failed.");
         await web.ExecuteScriptAsync("document.querySelector('dialog').close()");
         Console.WriteLine("PASS native tray navigation and confirmation");
-        foreach (var page in new[] { "modes", "gpu", "home", "curve", "dark", "modesDark", "sensors", "settings", "compact", "compactModes", "compactCurve" })
+        foreach (var page in new[] { "modes", "gpu", "home", "curve", "dark", "modesDark", "sensors", "report", "settings", "compact", "compactModes", "compactCurve", "compactSensors" })
         {
             if (page == "compact")
             {

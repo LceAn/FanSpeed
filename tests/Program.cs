@@ -227,6 +227,42 @@ using (var listener = new Activation(pipeName, visits.Enqueue))
     Check(SpinWait.SpinUntil(() => visits.Count == destinations.Length, 2000) &&
           destinations.Distinct().All(r => visits.Count(v => v == r) == 15), "no repeated task activation is lost");
 }
+{
+    var stats = new SensorSummary("gpu", 60, 40, 50, 60, 2);
+    var port = new ControlSummary("gpu", 60, 40, 50, 60, 2, 2, "manual");
+    var report = new SensorReport(60, 3, [stats], [stats,stats], [port]);
+    string json = SensorReportFile.Serialize(report, demo:true);
+    using var parsed = System.Text.Json.JsonDocument.Parse(json);
+    var fields = parsed.RootElement;
+    Check(fields.GetProperty("source").GetString()=="demo" && fields.GetProperty("slots").GetInt32()==3,
+        "demo labelled and sample count retained");
+    var c1 = fields.GetProperty("controls")[0];
+    Check(c1.GetProperty("channel").GetString()=="C1" && c1.GetProperty("tachometer").GetString()=="R2",
+        "independent control and tachometer numbers");
+    Check(fields.GetProperty("fans")[0].GetProperty("rpm").GetProperty("missing").GetInt32()==1, "export counts missing samples");
+    Check(!json.Contains("private") && !json.Contains("device") && !json.Contains("rule"), "only aggregate fields exported");
+    Reject(()=>SensorReportFile.Serialize(report with { Ports=[port with { Tach=3 }] },false),"reject unknown tachometer");
+    Reject(()=>SensorReportFile.Serialize(report with { Ports=[port with { Pairing="private" }] },false),"reject unknown pairing");
+    Reject(()=>SensorReportFile.Serialize(report with { Temperatures=[stats with { Group="private" }] },false),"reject custom label");
+    Reject(()=>SensorReportFile.Serialize(report with { Slots=0 },false),"reject empty range");
+    Reject(()=>SensorReportFile.Serialize(report with { Fans=[stats with { Valid=4 }] },false),"reject impossible count");
+    Reject(()=>SensorReportFile.Serialize(report with { Fans=[stats with { Mean=double.NaN }] },false),"reject non-finite readings");
+    Reject(()=>SensorReportFile.Serialize(report with { Ports=[port with { Max=101 }] },false),"reject out of range controls");
+    Reject(()=>SensorReportFile.Serialize(report with { Fans=[stats with { Valid=0 }] },false),"reject missing/readable mismatch");
+    var empty = new SensorSummary("other", null, null, null, null, 0);
+    Check(SensorReportFile.Serialize(report with { Ports=[], Fans=[empty] },false).Contains("monitor"),
+        "monitor-only device with a missing sample");
+    string dir = Directory.CreateTempSubdirectory("FanSpeed-tests").FullName;
+    try {
+        var path = Path.Combine(dir,"telemetry.json");
+        File.WriteAllText(path,"original");
+        SensorReportFile.Save(path,json);
+        Check(File.ReadAllText(path)==json && Directory.GetFiles(dir).Length==1,"atomic report save with no staging file left");
+    } finally {
+        File.Delete(Path.Combine(dir,"telemetry.json"));
+        Directory.Delete(dir);
+    }
+}
 WriteLine($"{checks} checks passed");
 
 sealed class TestTime : TimeProvider

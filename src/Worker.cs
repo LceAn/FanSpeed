@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace FanSpeed;
 
-record Request(string Action, string Id = "", Rule? Rule = null, FanSetting[]? Items = null, bool Boost = false);
+record Request(string Action, string Id = "", Rule? Rule = null, FanSetting[]? Items = null, bool Boost = false, SensorReport? Report = null);
 
 sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : IDisposable
 {
@@ -21,6 +21,7 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
     {
         IHardwareSource? source = null;
         Controller? controller = null;
+        int session = 0;
         void Close()
         {
             controller?.StopAll();
@@ -42,6 +43,8 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                     if (demo)
                         for (var i = 0; i < 60; i++) history.Add(source.Read());
                     Request? request = null;
+                    session++;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
                     while (!queue.IsCompleted)
                     {
                         if (request?.Action == "scan") break;
@@ -88,7 +91,8 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                         Publish(new
                         {
                             sample, controller.Active, controller.BoostSeconds, message, completed, controller.Warning,
-                            pending = controller.PendingReset.Count, demo, capture, admin = Program.Admin, history
+                            pending = controller.PendingReset.Count, demo, capture, admin = Program.Admin, history,
+                            session, elapsedMs = clock.ElapsedMilliseconds
                         }, TrayState.From(sample, controller));
                         history.Clear();
                         queue.TryTake(out request, capture ? Timeout.Infinite : 1000);

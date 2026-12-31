@@ -64,6 +64,24 @@ Right-click the **notification area icon** to check temperatures, inspect contro
 
 [Light dashboard](docs/dashboard.png) · [Dark dashboard](docs/dark.png)
 
+## Review and share sensor readings
+
+In a build from this branch, open **传感器** and select the last 1, 3 or 5 minutes.
+Read the current, minimum, mean and maximum values alongside the number of valid
+seconds. Zero RPM counts as a real observation. Missing seconds leave gaps in the
+trend. Rescanning starts a new window.
+
+**脱敏报告** freezes all three groups for preview, including rows hidden by the
+missing-readings filter. Review the snapshot before choosing **保存 JSON**. The file
+uses report-local labels such as `T1` for a temperature, `R2` for a tachometer and
+`C1` for a control channel. `C1` only refers to `R2` when the mapping says so.
+The export excludes device names, hardware paths, raw identifiers and saved rules.
+It records observations only. Verify physical speed changes and return to automatic
+control separately. `--demo` labels the export as simulated data. Raw `--probe`
+output can still include hardware details.
+
+![Preview of an anonymized demo report](docs/sensor-report.png)
+
 ## Development and verification
 
 Use Windows x64, the .NET 10 SDK and PowerShell 7. The JavaScript tests use Node.js 22 or later. The executable embeds the web UI. Running it requires neither a local server nor Node.js.

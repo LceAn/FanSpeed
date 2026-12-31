@@ -139,3 +139,37 @@ footer{justify-content:flex-end;gap:8px}
  .editor .segments button{padding:7px 9px}.points{gap:4px}.overview{grid-template-columns:1.8fr 1fr 1fr}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.sensor-bar{gap:12px;flex-wrap:wrap}
+.sensor-bar label{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-size:13px}
+.sensor-bar input{accent-color:var(--blue)}
+.readings,.report-table table{width:100%;border-collapse:collapse;font-size:13px;text-align:right}
+.readings{margin-top:16px;table-layout:fixed}
+.readings tr,.report-table tr{border-bottom:1px solid var(--line)}
+.readings :is(th,td){padding:14px 4px}
+.readings th:first-child{width:36%;text-align:left}
+.readings th:last-child{width:15%}
+.readings thead,.report-table thead{color:var(--sub);font-size:12px}
+.reading-key{display:flex;align-items:center;gap:11px}
+.reading-key>div{min-width:0}
+.readings tbody th .clip{display:block}
+.readings tbody th span.clip{font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
+.readings .reading-live{font-size:16px;font-weight:650}
+.readings .empty{text-align:center;display:table-cell}
+.sensor-id,.quality{display:inline-block;border-radius:10px;font-size:12px;padding:4px 8px;background:var(--okbg);color:var(--good);white-space:nowrap}
+.sensor-id{background:var(--soft);color:var(--blue);min-width:35px;text-align:center}
+.quality.partial{background:var(--warnbg);color:var(--warn)}
+.sensor-foot{margin:14px 0 0;font-size:12px;color:var(--sub)}
+dialog:has(.report-table){width:min(620px,92%);max-height:92vh}
+dialog:has(.report-table) p{margin:10px 0 16px}
+dialog #dialogBody:has(.report-table){overflow:visible;max-height:none;margin-bottom:8px}
+.report-table{max-height:min(42vh,calc(90vh - 270px));overflow:auto;scrollbar-width:thin}
+.report-table :is(td,th){padding:8px 6px}
+.report-table :is(th,td):first-child,.report-table :is(th,td):nth-child(2){text-align:left}
+.report-table thead th{position:sticky;top:0;background:var(--paper)}
+@media(max-width:910px){
+  .sensor-bar{gap:8px}
+  .sensor-bar button{padding:8px 10px}
+  .readings th:first-child{width:32%}
+  .readings .reading-live{font-size:14px}
+}

@@ -50,6 +50,8 @@ $('window').innerHTML = circle('min','最小化','min',15)+circle('max','最大�
 let state, sample, prefs, storeKey, page='modes', selected='', heroId='', draft, historySpan=60, sensorGroup='temp';
 let samples=[], signature='', draftInitial='', confirmFn, toastTimer;
 const systemTheme = matchMedia('(prefers-color-scheme:dark)');
+const timeline = new Telemetry.Timeline();
+let sensorSpan=60, gapsOnly=false;
 const profiles = Modes.profiles;
 const preset = Modes.points;
 const defaultRule = () => ({mode:'curve',source:'max',percent:55,points:preset('均衡'),profile:'均衡',hysteresis:3});
@@ -96,13 +98,20 @@ function segments(action,entries,chosen) {
   return `<div class="segments">${entries.map(([k,v])=>`<button data-do="${action}" data-id="${k}" class="${k===chosen?'on':''}">${v}</button>`).join('')}</div>`;
 }
 function peak(s,g) {
+  if(!s) return null;
   const list=s.temperatures.filter(t=>t.group===g && t.value>0);
   const preferred=list.filter(t=>g==='cpu'?/package|core max|tctl/i.test(t.name):/gpu core|gpu temperature/i.test(t.name));
   const values=(preferred.length?preferred:list).map(t=>t.value);
   return values.length?Math.max(...values):null;
 }
+function sensorPair(p) {
+  const saved=prefs.pairs?.[p.id];
+  if(typeof saved==='string') return {id:saved,via:'manual'};
+  if(state.demo) return {id:'f'+p.id.slice(1),via:'demo'};
+  return {id:Modes.tach(p,sample.ports,sample.fans),via:'auto'};
+}
 function paired(p) {
-  const id = prefs.pairs[p.id] ?? (state.demo ? 'f'+p.id.slice(1) : Modes.tach(p,sample.ports,sample.fans));
+  const id=sensorPair(p).id;
   return sample.fans.find(f=>f.id===id);
 }
 function stateLabel(id) {
@@ -142,7 +151,7 @@ function plot(values,w,h,min,max,color,key,span,fill=true) {
 }
 function metric(group) {
   const v = peak(sample,group);
-  const vals=samples.map(s=>peak(s,group)), good=vals.filter(x=>x!=null);
+  const vals=samples.slice(-60).map(s=>peak(s,group)), good=vals.filter(x=>x!=null);
   const color=group==='cpu'?'var(--blue)':'var(--teal)';
   return `<div class="card metric" style="--plot:${color}"><div class="top">${icon(group,19)}${group.toUpperCase()} 温度</div>
     <div class="big">${num(v)}<small>°C</small></div>
@@ -268,16 +277,71 @@ function editor() {
     </div>
   </div>`;
 }
+const sensorTypes={
+  temp:['temperatures','T','°C'], fan:['fans','R','RPM'], control:['ports','C','%']
+};
+const pairLabels={manual:'手动配对',auto:'自动匹配',demo:'演示配对',missing:'配对失效',none:'未配对'};
+const readingText=v=>v==null?'—':String(v);
+const collectSensors=()=>Telemetry.collect(samples,sensorSpan,sensorPair);
+
+function sensorTable(report) {
+  const [key,prefix,unit]=sensorTypes[sensorGroup];
+  const rows=report[key];
+  const count=rows.filter(row=>row.valid<report.slots).length;
+  const name=prefix==='T'?'温度传感器':prefix==='R'?'转速传感器':'控制通道';
+  const details=rows.map((row,i)=>{
+    if(gapsOnly && row.valid===report.slots) return '';
+    const item=sample[key][i];
+    const pair=prefix==='C'?` · ${pairLabels[row.pairing]}${row.tach?' R'+row.tach:''}`:'';
+    const caption=shortName(item)+pair;
+    return `<tr>
+      <th scope="row"><div class="reading-key"><span class="sensor-id">${prefix}${i+1}</span>
+        <div><b class="clip" title="${label(item)}">${label(item)}</b>
+        <span class="clip" title="${esc(item.device+pair)}">${esc(caption)}</span></div></div></th>
+      <td class="reading-live">${readingText(row.current)}</td>
+      <td>${readingText(row.min)}</td><td>${readingText(row.mean)}</td><td>${readingText(row.max)}</td>
+      <td><span class="quality ${row.valid<report.slots?'partial':''}">${row.valid}/${report.slots}</span></td>
+    </tr>`;
+  }).join('');
+  return `<table class="readings" aria-label="${name}，单位 ${unit}">
+    <thead><tr><th scope="col">${name} · ${unit}</th><th>当前</th><th>最低</th><th>平均</th><th>最高</th><th>有效秒数</th></tr></thead>
+    <tbody>${details||`<tr><td colspan="6" class="empty">${rows.length?'这段时间内读数完整':'未检测到'+name}</td></tr>`}</tbody></table>
+    <p class="sensor-foot">已采样 ${report.slots} 秒 · ${count} 项有缺读。空缺以 — 标记，0 计入统计。${prefix==='C'?'百分比是通道读数，实际转速请核对 R 编号。':''}</p>`;
+}
+
+function refreshSensors() {
+  $('sensorRows').innerHTML=sensorTable(collectSensors());
+}
+
 function sensors(){
-  const temp=sensorGroup==='temp', items=temp?sample.temperatures:sample.fans;
-  return `<div class="card"><div class="row between">${segments('group',[['temp','温度'],['fan','风扇转速']],sensorGroup)}
-    <span class="muted">${items.filter(i=>i.value!=null).length} / ${items.length} 有读数</span></div>
-    <div class="list">${items.map(item=>`<div class="sensor">
-      <span class="tile">${icon(temp?'temp':'fan')}</span>
-      <div class="spacer"><h3>${label(item)}</h3><p>${esc(item.device)}</p></div>
-      <span class="reading">${item.value==null?'—':esc(item.value)}</span><span class="muted">${temp?'°C':'RPM'}</span>
-    </div>`).join('') || '<div class="empty">暂无传感器</div>'}</div>
+  return `<div class="card telemetry">
+    <div class="row sensor-bar">
+      ${segments('group',[['temp','温度'],['fan','风扇转速'],['control','控制通道']],sensorGroup)}
+      <div class="spacer"></div>
+      <select id="sensorSpan" aria-label="统计时长">${options([[60,'近 1 分钟'],[180,'近 3 分钟'],[300,'近 5 分钟']],sensorSpan)}</select>
+      <label><input type="checkbox" id="gapsOnly" ${gapsOnly?'checked':''}>仅看缺读</label>
+      <button class="tone" data-do="sensorReport">${icon('save',16)} 脱敏报告</button>
+    </div>
+    <div id="sensorRows">${sensorTable(collectSensors())}</div>
   </div>`;
+}
+
+function previewReport() {
+  // Freeze precisely what the person reviewed, even if another reading arrives.
+  const snapshot=collectSensors();
+  const groups={gpu:'显卡',cpu:'CPU',board:'主板',other:'其他'};
+  const rows=Object.values(sensorTypes).map(([key,prefix,unit])=>snapshot[key].map((s,i)=>{
+    const pair=prefix==='C'?` · ${pairLabels[s.pairing]}${s.tach?' R'+s.tach:''}`:'';
+    return `<tr><th>${prefix}${i+1}</th><td>${groups[s.group]}${pair}</td>
+      <td>${readingText(s.current)} ${unit}</td><td>${readingText(s.min)} / ${readingText(s.mean)} / ${readingText(s.max)}</td>
+      <td>${s.valid}/${snapshot.slots}</td></tr>`;
+  }).join('')).join('');
+  const body=`<div class="report-table" tabindex="0"><table>
+    <thead><tr><th>编号</th><th>类型与配对</th><th>当前</th><th>低 / 均 / 高</th><th>有效秒数</th></tr></thead>
+    <tbody>${rows}</tbody></table></div><p class="sensor-foot">T 温度 · R 转速 · C 控制通道。编号仅用于本次报告。报告只记录读数，调速与复位效果需另行确认。</p>`;
+  confirmAction('脱敏报告预览',
+    `${state.demo?'演示数据':'监测数据'} · 近 ${sensorSpan/60} 分钟，已采样 ${snapshot.slots} 秒。汇总全部三类读数，省略设备名称、编号和路径。`,
+    ()=>chrome.webview.postMessage({action:'saveReport',report:snapshot}),body,'保存 JSON');
 }
 function settings(){
   const row=(title,desc,control)=>`<div class="setting"><div class="spacer"><h3>${title}</h3><p>${desc}</p></div>${control}</div>`;
@@ -312,11 +376,15 @@ function update(data) {
     $('status').textContent='采集失败';
     $('notice').innerHTML='';
     $('content').innerHTML=`<div class="card empty">${esc(data.error)}<br>${data.pending?'恢复控制未成功，请检查硬件。':'<button class="tone" data-do="scan">重试</button>'}</div>`;
+    timeline.session=undefined;
+    timeline.second=undefined;
+    samples=[];
     state=null;
     return;
   }
   if(!data.sample) return toast(data.message);
   const first=!state;
+  const scanned=first||state.session!==data.session;
   const previousRule=state?.active[selected]?.rule;
   state=data;
   sample=data.sample;
@@ -331,12 +399,10 @@ function update(data) {
     quick.speed=Number.isInteger(prefs.speed)?clamp(prefs.speed,30,100):75;
     theme();
     send('tray',prefs.tray?'yes':'no');
-    samples=data.history||[];
     $('demo').innerHTML=data.demo?'<span class="chip amber">演示模式</span>':'';
   }
-  samples.push(sample);
-  if(samples.length>300) samples.shift();
-  if(first||!currentPort()){
+  samples=timeline.push(data.session, data.elapsedMs??performance.now(), sample, data.history);
+  if(scanned||!currentPort()){
     selected=sample.ports[0]?.id||'';
     loadDraft();
   } else if(JSON.stringify(previousRule)!==JSON.stringify(running()?.rule) && draftInitial===JSON.stringify(draft)){
@@ -346,14 +412,15 @@ function update(data) {
   const sig=JSON.stringify([sample.blocked,data.pending,Object.entries(data.active).map(([id,a])=>[id,a.rule,a.hot]),
     Object.keys(data.boostSeconds),sample.ports.map(p=>[p.id,p.device,p.min,p.max]),sample.fans.map(p=>p.id),
     sample.temperatures.filter(t=>t.value>0&&t.value<=125).map(t=>t.id)]);
-  const changed=signature!==sig;
+  const changed=scanned||signature!==sig;
   signature=sig;
   $('status').className='status'+(data.pending?' warn':'');
   $('status').textContent=data.pending?'恢复失败':count()?count()+' 个通道调速中':'实时监测';
   const note=data.pending?'硬件复位未成功，请检查风扇状态。':sample.blocked?'FanControl 正在运行，当前仅监测。请完全退出后再应用调速。':
     data.warning||(!data.demo&&!data.admin&&!peak(sample,'cpu')?'CPU 温度不可用。要读取主板通道，请以管理员身份重新启动。':'');
   $('notice').innerHTML=note?`<div class="banner">${icon('info',17)}${esc(note)}</div>`:'';
-  if(first||changed||page==='sensors'||(page==='modes'&&data.completed)) render();
+  if(page==='sensors'&&!first&&$('sensorRows')) refreshSensors();
+  else if(first||changed||(page==='modes'&&data.completed)) render();
   else if(page==='modes') refreshQuick();
   else if(page==='home') {
     // Keep the native select popup and rotor animation alive across telemetry ticks.
@@ -399,7 +466,7 @@ document.addEventListener('click',e=>{
   const {do:action,id}=btn.dataset;
   if(['min','max','close','quit'].includes(action)) return send(action);
   if(action==='scan'){
-    const scan=()=>{send('scan');samples=[];toast('正在重新扫描')};
+    const scan=()=>{send('scan');toast('正在重新扫描')};
     if(state&&count()) return confirmAction('重新扫描硬件？','将先恢复所有风扇的自动控制。',scan);
     return scan();
   }
@@ -414,6 +481,7 @@ document.addEventListener('click',e=>{
       break;
     case 'mode':draft.mode=id;render();break;
     case 'group':sensorGroup=id;render();break;
+    case 'sensorReport':previewReport();break;
     case 'profile':draft.profile=id;draft.points=preset(id);render();break;
     case 'apply':apply();break;
     case 'save':persistRule();toast('参数已保存，尚未应用');break;
@@ -430,6 +498,8 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target,v=el.value;
+  if(el.id==='sensorSpan'){sensorSpan=Number(v);refreshSensors();return;}
+  if(el.id==='gapsOnly'){gapsOnly=el.checked;refreshSensors();return;}
   if(el.id==='gpuDevice'){quick.device=v;render();return;}
   if(el.hasAttribute('data-channel')){checkSelection();return;}
   if(el.dataset.k) {
@@ -475,6 +545,9 @@ window.preview=target=>{
   if(!state?.capture) return false;
   if(target==='gpu'){quick.scope='gpu';target='modes';}
   else if(['modes','modesDark','compactModes'].includes(target)){quick.scope='all';target='modes';}
+  if(target==='report') {go('sensors');previewReport();return true;}
+  if(document.querySelector('dialog').open) document.querySelector('dialog').close();
+  if(target==='compactSensors'){sensorGroup='control';target='sensors';}
   if(target==='compact')target='home';
   if(target==='compactCurve')target='curve';
   if(target==='dark'){prefs.theme='dark';theme();target='home';}

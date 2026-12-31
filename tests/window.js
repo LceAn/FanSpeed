@@ -38,6 +38,38 @@
     update(noPorts);
     check(find('#content').textContent.includes('暂无可调节'),'keep empty state on subsequent samples');
     update(initial);
+    click('nav','sensors');
+    click('group','control');
+    check(find('#sensorRows').innerText.includes('C1') && find('#sensorRows').innerText.includes('R1'),'independent channel and tach codes');
+    const aligned=()=>{
+      const cols=[...document.querySelectorAll('.readings thead th')].map(el=>el.getBoundingClientRect());
+      const values=[...document.querySelectorAll('.readings tbody tr:first-child > *')].map(el=>el.getBoundingClientRect());
+      return cols.length===6 && values.length===6 && values.every((cell,i)=>
+        Math.abs(cell.right-cols[i].right)<1 && Math.abs(cell.top-values[0].top)<1);
+    };
+    check(aligned(),'headers align with all six sensor value columns');
+    find('#gapsOnly').click();
+    check(find('#sensorRows').innerText.includes('读数完整'),'filter sensors without gaps');
+    find('#gapsOnly').click();
+    const span=find('#sensorSpan');
+    span.value='300';
+    span.dispatchEvent(new Event('change',{bubbles:true}));
+    update(initial);
+    check(span===find('#sensorSpan') && span.value==='300','telemetry tick preserves controls');
+    click('sensorReport');
+    const preview=find('#dialogBody').innerText;
+    check(find('#dialogBody').scrollHeight<=find('#dialogBody').clientHeight+1,'a single scroll area in preview');
+    check(!preview.includes(sample.ports[0].device) && preview.includes('C1') && preview.includes('R1'),'redacted preview');
+    update(initial);
+    check(find('#dialogBody').innerText===preview,'preview remains frozen');
+    click('cancel');
+    check(!count() && !document.querySelector('dialog').open,'cancel keeps hardware untouched');
+    click('sensorReport');
+    click('confirm');
+    await waitFor(()=>find('#toast').textContent.includes('已保存脱敏采样报告'),'native save with isolated capture path');
+    check(!count(),'report causes no fan action');
+    sensorGroup='temp';
+    sensorSpan=60;
     check(!!act('nav','modes'),'shortcut destination');
     click('nav','modes');
     check(sample.ports.filter(p=>p.group==='gpu').length>=2,'multi-fan GPU');
