@@ -1,0 +1,178 @@
+/* Sensor overview. Each device family has a different shroud, surface and glyph. */
+.fanBoard{--fanGap:15px;display:grid;gap:var(--fanGap);min-width:0}
+.fanTools,#fanStats,#fanTemps,#fanTemps span,.fanSummary,.fanHeading,.fanName,.fanState,.fanReadout,.rpmLine,.fanActions,.fanMode,.loosePorts,.loosePorts>div,#fanLegend,#fanLegend span,.entryIdentity,.fanBindings label{display:flex;align-items:center}
+.fanTools{gap:17px;padding:0 2px;min-height:38px;flex-wrap:wrap}
+#fanStats{gap:17px}
+.fanSummary{gap:7px;color:var(--text);font-size:13px}
+.fanSummary:before,.fanState:before,.fanMode:before{content:'';flex-shrink:0;width:7px;height:7px;border-radius:50%;background:var(--sub)}
+.fanSummary.running:before,.fanState:before{background:var(--good)}
+.fanSummary.unavailable:before{background:var(--warn)}
+.fanCount{line-height:22px;font-size:14px;font-weight:600;border-right:1px solid var(--line);padding-right:17px}
+.fanCount b{font-size:17px;margin:0 2px}
+#fanTemps{gap:16px;flex-wrap:wrap}
+#fanTemps span{font-size:12px;gap:5px;color:var(--text)}
+#fanTemps b{font-size:14px;color:var(--ink);font-weight:650}
+#fanTemps svg{color:var(--blue)}
+#fanTemps [data-group=gpu] svg{color:var(--teal)}
+.fanTools button{padding:9px 14px;font-size:13px}
+.fanTools button[hidden],#freeOutputs:empty,#fanLegend:empty,#fanStats:empty,#fanTemps:empty{display:none}
+.fanEmpty{grid-column:1/-1;margin-top:20px}
+.fanEmpty>svg{color:var(--blue);margin:0 auto 20px}
+.fanEmpty h2{justify-content:center;color:var(--ink)}
+.fanEmpty p{margin:9px 0 16px}
+.fanGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--fanGap)}
+.fanGrid.few{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.fanGrid.few .fanCard{max-width:520px}
+.fanCard,.fanEntry{
+  --inkHue:#4756a5;--pigment:#6977ca;--sheen:#b7c3ff;
+  --trace:var(--inkHue);--cardGlow:color-mix(in srgb,var(--pigment) 13%,var(--paper));
+  --cap:var(--paper);--shellLight:color-mix(in srgb,var(--pigment) 6%,var(--paper));
+  --shellBase:color-mix(in srgb,var(--pigment) 23%,var(--paper));
+  --shellEdge:color-mix(in srgb,var(--pigment) 56%,var(--paper));
+  --well:color-mix(in srgb,var(--pigment) 14%,var(--paper));
+  --bladeLight:var(--sheen);--bladeEnd:var(--pigment);--bladeRoot:var(--inkHue);
+}
+[data-role=cpu]{--inkHue:#1d59d7;--pigment:#3683ff;--sheen:#8dd4ff}
+[data-role=case]{--inkHue:#b75112;--pigment:#eb8136;--sheen:#ffcd79}
+[data-role=gpu]{--inkHue:#007967;--pigment:#07ae92;--sheen:#73ebcc}
+[data-role=other]{--inkHue:#5d738b;--pigment:#78899c;--sheen:#d2e2ff}
+.dark .fanCard,.dark .fanEntry{
+  --inkHue:#abb8ff;--pigment:#8899ef;--sheen:#c2d1ff;--bladeRoot:#4756ae;
+  --cardGlow:color-mix(in srgb,var(--pigment) 19%,var(--paper));--cap:var(--shellLight);
+  --shellLight:color-mix(in srgb,var(--pigment) 30%,var(--paper));
+  --shellBase:color-mix(in srgb,var(--pigment) 14%,var(--paper));
+  --shellEdge:color-mix(in srgb,var(--pigment) 58%,var(--paper));--well:var(--bg);
+}
+.dark [data-role=cpu]{--inkHue:#91c5ff;--pigment:#428ff9;--sheen:#96d6ff;--bladeRoot:#2c57ad}
+.dark [data-role=case]{--inkHue:#ffb278;--pigment:#f99046;--sheen:#ffda85;--bladeRoot:#a64c26}
+.dark [data-role=gpu]{--inkHue:#62e3cd;--pigment:#1dbb9d;--sheen:#8ef3d6;--bladeRoot:#00756d}
+.dark [data-role=other]{--inkHue:#b5cbe3;--pigment:#849bb9;--sheen:#e2ecff;--bladeRoot:#4d667d}
+.fanCard{
+  position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius);min-width:0;
+  box-shadow:var(--shade);height:clamp(199px,calc((100vh - 266px)/2),266px);
+  display:grid;grid-template-rows:33px minmax(78px,1fr) clamp(25px,4.6vh,42px) 43px;
+  background:radial-gradient(ellipse at 98% 34%,var(--cardGlow),transparent 66%),var(--paper);
+  padding:15px 17px 0;
+}
+.fanTexture{position:absolute;inset:0 0 20% 40%;z-index:-1;pointer-events:none;color:var(--inkHue);opacity:.18;
+  mask-image:radial-gradient(ellipse at 88% 37%,black,transparent 80%);
+  background:repeating-linear-gradient(135deg,transparent 0 6px,currentColor 7px,transparent 8px 12px)}
+[data-role=cpu] .fanTexture{
+  background:linear-gradient(90deg,currentColor 1px,transparent 1px) 0 0/17px 17px,
+    linear-gradient(currentColor 1px,transparent 1px) 0 0/17px 17px,
+    radial-gradient(circle,currentColor 2px,transparent 2.5px) 17.5px 17.5px/34px 34px}
+[data-role=case] .fanTexture{background:radial-gradient(circle,currentColor 1.4px,transparent 1.7px) 1px 1px/9px 9px}
+[data-role=gpu] .fanTexture{background:repeating-linear-gradient(121deg,transparent 0 6px,currentColor 6px 8px,transparent 8px 11px);opacity:.15}
+.fanHeading,.fanActions{gap:9px;z-index:1;min-width:0}
+.fanEmblem{display:grid;place-items:center;width:32px;height:32px;border-radius:11px;background:var(--cardGlow);color:var(--inkHue);flex-shrink:0}
+.fanName{border-radius:8px;gap:5px;min-width:0;justify-content:flex-start;font-weight:650;font-size:15px;padding:4px 0;color:var(--ink)}
+.fanName svg{opacity:0;transition:opacity .18s}
+.fanName:hover,.fanName:focus-visible{color:var(--inkHue);background:transparent}
+.fanName:hover svg,.fanName:focus-visible svg{opacity:1}
+.fanState{margin-left:auto;flex-shrink:0;border-radius:18px;font-size:11px;font-weight:550;color:var(--good);background:color-mix(in srgb,var(--paper) 76%,transparent);padding:4px 8px;gap:6px}
+.fanState:before{width:6px;height:6px;background:currentColor}
+.fanReadout{position:relative;min-width:0;justify-content:space-between}
+.fanNumbers{min-width:0;position:relative;z-index:1}
+.rpmLine{gap:6px;align-items:baseline}
+.fanRpm{font-size:clamp(32px,3.3vw,44px);font-weight:650;letter-spacing:-1.35px;line-height:1.15}
+.rpmLine span,.fanDuty{font-size:12px;color:var(--sub)}
+.rpmLine span{font-weight:600;letter-spacing:.35px}
+.fanDuty{display:block;margin-top:7px;color:var(--text);white-space:nowrap}
+.fanDevice{position:absolute;max-width:45%;width:140px;height:108%;right:-3px;filter:drop-shadow(0 5px 6px color-mix(in srgb,var(--pigment) 21%,transparent))}
+/* The SVG viewBox is centered on (0,0). All shrouds share that fixed axis. */
+.fanWheel{transform-origin:0 0;transform-box:view-box;animation:spin 1s linear infinite paused}
+.fanCard:not([data-state=running]) .fanState{color:var(--sub)}
+.fanCard[data-state=offline] .fanState,.fanCard[data-state=unknown] .fanState{color:var(--warn);background:var(--warnbg)}
+.fanCard:not([data-state=running]) .fanDevice{filter:grayscale(.45);opacity:.65}
+.fanCard:not([data-state=running]) .fanRpm{color:var(--text)}
+.fanTrace{width:calc(100% + 34px);margin-inline:-17px;height:100%;align-self:end;display:block}
+.fanActions{justify-content:space-between;border-top:1px solid color-mix(in srgb,var(--pigment) 12%,var(--paper))}
+.fanMode{font-size:12px;gap:7px;color:var(--text)}
+.fanMode:before{width:6px;height:6px;background:var(--sub);opacity:.7}
+.fanMode.active{color:var(--inkHue);font-weight:550}
+.fanMode.active:before{background:currentColor;opacity:1}
+.fanMode.hot{color:var(--warn)}
+.fanLink{gap:4px;padding:5px 7px;margin-right:-5px;font-size:12px;color:var(--inkHue)}
+.fanLink:hover{background:var(--cardGlow)}
+.loosePorts{padding:10px 15px;gap:15px;background:var(--paper);box-shadow:var(--shade);border-radius:18px}
+.loosePorts>span{font-size:12px;color:var(--sub);flex-shrink:0}
+.loosePorts>div{flex:1;gap:8px;flex-wrap:wrap}
+.loosePorts button{padding:6px 12px;border-radius:12px;background:var(--fill);font-size:12px;color:var(--text);max-width:210px}
+.loosePorts button b{font-weight:600;color:var(--sub)}
+.loosePorts button:hover{background:var(--soft)}
+.loosePorts button.active b{color:var(--blue)}
+#fanLegend,#fanLegend span{gap:6px;font-size:12px;color:var(--sub)}
+#fanLegend{flex-wrap:wrap;justify-content:space-between;padding:0 5px}
+dialog:has(#fanOrganizer){width:min(720px,94%);padding:23px}
+#dialogBody:has(#fanOrganizer){max-height:min(60vh,590px);padding-right:3px}
+.fanEntryHead,.fanEntry{
+  display:grid;grid-template-columns:minmax(120px,.95fr) minmax(116px,.8fr) minmax(120px,1.05fr);
+  align-items:center;gap:13px;padding:9px 6px;min-width:0;
+}
+.fanEntryHead{font-size:12px;color:var(--sub);padding-top:2px}
+.fanEntry{border-top:1px solid var(--line)}
+.fanEntry select,.fanEntry input{width:100%;min-width:0}
+.entryIdentity{min-width:0;gap:9px}
+.entryIdentity>div{display:grid;min-width:0}
+.entryIdentity strong{font-size:13px;font-weight:600}
+.entryRpm{font-size:11.5px;color:var(--sub)}
+.fanAlias{border:1px solid var(--line);border-radius:12px;background:var(--paper);font-size:13px;padding:8px 10px}
+.fanAlias::placeholder{color:var(--sub)}
+.fanBindings{margin:8px 4px 3px;padding:10px 13px;border-radius:13px;background:var(--fill)}
+.fanBindings summary{cursor:pointer;color:var(--blue);font-size:13px;font-weight:550}
+.fanBindings label{gap:12px;justify-content:space-between;color:var(--text);font-size:12px;margin-top:8px}
+.fanBindings select{width:48%;background:var(--paper)}
+.fanBindings p{font-size:12px;margin:9px 0 14px}
+#fanError:not(:empty){padding:10px;margin:8px 4px;border-radius:12px;background:var(--warnbg);color:var(--warn)}
+@media(min-width:1470px){
+  .fanGrid:has(.fanCard:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .fanCard{padding:18px 22px 0}
+  .fanTrace{width:calc(100% + 44px);margin-inline:-22px}
+}
+@media(max-width:1000px),(max-height:685px){
+  .fanBoard{--fanGap:12px}
+  .fanTools,#fanStats,#fanTemps{gap:10px}
+  .fanCount{padding-right:10px}
+  .fanCard{padding:12px 13px 0;grid-template-rows:30px minmax(68px,1fr) 27px 35px}
+  .fanTrace{width:calc(100% + 26px);margin-inline:-13px}
+  .fanName{font-size:14px}
+  .fanHeading{gap:7px}
+  .fanEmblem{width:28px;height:28px;border-radius:10px}
+  .fanState{font-size:11px;padding:3px 6px}
+  .fanRpm{font-size:32px}
+  .fanLink{font-size:12px;padding-block:3px}
+  #fanLegend{font-size:11px}
+}
+@media(max-width:940px){
+  .fanDevice{max-width:41%}
+  .fanName svg,.fanState:before,#fanTemps svg{display:none}
+  .fanDuty,.fanSummary,.rpmLine span{font-size:11px}
+  .rpmLine{gap:4px}
+  .fanRpm{font-size:clamp(26px,3.48vw,32px)}
+  .loosePorts{gap:9px;padding:8px 11px}
+  .loosePorts button{padding:5px 8px}
+}
+@media(max-height:630px){
+  .fanBoard{--fanGap:10px}
+  .fanTools{min-height:30px}
+  .fanTools button{padding:7px 10px}
+  .fanCard{height:clamp(169px,calc((100vh - 194px)/2),215px);grid-template-rows:29px minmax(64px,1fr) 22px 33px}
+  .fanDuty{margin-top:4px}
+  .fanDevice{height:104%}
+}
+@media(max-width:770px){
+  .fanGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fanTools .spacer{display:none}
+  .fanTools{justify-content:space-between}
+  #fanLegend{align-items:start;flex-direction:column}
+  .fanEntryHead{display:none}
+  .fanEntry{grid-template-columns:1fr 1fr;gap:7px}
+  .fanEntry .entryIdentity{grid-column:1/-1}
+  .loosePorts{flex-wrap:wrap}
+}
+@media(max-width:535px){
+  .fanGrid{grid-template-columns:1fr}
+  .fanCard{min-height:196px}
+  .fanEntry{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.fanWheel{animation:none!important}}

@@ -253,7 +253,7 @@ function shortcutAction(command){
   quick.launch='';
   const modal=document.querySelector('dialog');
   if(modal.open)modal.close();
-  if(['home','curve','settings'].includes(command)){go(command);return;}
+  if(['fans','home','curve','settings'].includes(command)){go(command);return;}
   quick.scope=command==='gpu'?'gpu':'all';quick.device='';
   go('modes');
   if(command==='full'||command==='boost')quickAction('preset',command);

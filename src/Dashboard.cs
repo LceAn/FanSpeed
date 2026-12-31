@@ -174,6 +174,9 @@ sealed class Dashboard : Form
                 Home + "modes.js" => ("modes.js", "text/javascript"),
                 Home + "telemetry.js" => ("telemetry.js", "text/javascript"),
                 Home + "quick.js" => ("quick.js", "text/javascript"),
+                Home + "fan-model.js" => ("fan-model.js", "text/javascript"),
+                Home + "fans.js" => ("fans.js", "text/javascript"),
+                Home + "fans.css" => ("fans.css", "text/css"),
                 Home + "style.css" => ("style.css", "text/css"),
                 Home + "quick.css" => ("quick.css", "text/css"),
                 _ => ("", "")
@@ -292,7 +295,7 @@ sealed class Dashboard : Form
         if (report?.StartsWith("PASS ") != true) throw new Exception(report ?? "UI test timed out");
         Console.WriteLine(report);
         var trayItems = tray.ContextMenuStrip!.Items.Cast<ToolStripItem>().Select(i => i.Text).ToList();
-        foreach (string action in new[] { "快捷模式", "全部风扇全速", "显卡风扇", "全速 5 分钟", "恢复全部自动控制", "退出 FanSpeed" })
+        foreach (string action in new[] { "风扇总览", "快捷模式", "全部风扇全速", "显卡风扇", "全速 5 分钟", "恢复全部自动控制", "退出 FanSpeed" })
             if (!trayItems.Contains(action)) throw new Exception($"Missing tray command: {action}");
         menu.SetDark(false);
         menu.Snapshot("fanspeed-tray.png");
@@ -307,14 +310,18 @@ sealed class Dashboard : Form
         Console.WriteLine("PASS native tray layout");
         if (!JumpTasks.TryInstall(preview:true)) throw new Exception("Jump List API test failed");
         var files = Directory.GetFiles("task-icons", "*.ico");
-        if (files.Length != 6 || files.Select(f => Convert.ToHexString(File.ReadAllBytes(f))).Distinct().Count() != 6)
-            throw new Exception("Expected six distinct task icons.");
+        if (files.Length != 7 || files.Select(f => Convert.ToHexString(File.ReadAllBytes(f))).Distinct().Count() != 7)
+            throw new Exception("Expected seven distinct task icons.");
         foreach (var file in files)
         {
             using var icon = new Icon(file, 32, 32);
             if (icon.Width != 32) throw new Exception("Invalid task icon: " + file);
         }
-        Console.WriteLine("PASS 6 distinct task icons");
+        Console.WriteLine("PASS 7 distinct task icons");
+        menu.Items["fans"]!.PerformClick();
+        await Task.Delay(160);
+        if (await web.ExecuteScriptAsync("page==='fans' && document.querySelectorAll('.fanCard').length===sample.fans.length") != "true")
+            throw new Exception("Tray all-fan navigation failed.");
         menu.Items["gpu"]!.PerformClick();
         await Task.Delay(160);
         if (await web.ExecuteScriptAsync("page==='modes' && quick.scope==='gpu'") != "true")
@@ -325,7 +332,17 @@ sealed class Dashboard : Form
             throw new Exception("Tray confirmation failed.");
         await web.ExecuteScriptAsync("document.querySelector('dialog').close()");
         Console.WriteLine("PASS native tray navigation and confirmation");
-        foreach (var page in new[] { "modes", "gpu", "home", "curve", "dark", "modesDark", "sensors", "report", "settings", "compact", "compactModes", "compactCurve", "compactSensors" })
+        // Keep simulated connection faults and mode changes from the smoke
+        // tests out of the demo screenshots. Each request advances DemoSource.
+        await web.ExecuteScriptAsync("samples.length=0");
+        for (var n = 0; n < 60; n++) worker.Send(new("sample"));
+        for (var n = 0; n < 150 && await web.ExecuteScriptAsync("samples.length===60") != "true"; n++)
+            await Task.Delay(40);
+        if (await web.ExecuteScriptAsync("samples.length===60 && samples.every(s=>s.fans.length===6)") != "true")
+            throw new Exception("Expected 60 consecutive frames from the same demo configuration.");
+        Console.WriteLine("PASS 60 consecutive frames of demo RPM history");
+        foreach (var page in new[] { "fans", "organize", "modes", "gpu", "home", "curve", "dark", "fansDark", "modesDark",
+            "sensors", "report", "settings", "compact", "compactFans", "compactModes", "compactCurve", "compactSensors" })
         {
             if (page == "compact")
             {
@@ -334,10 +351,26 @@ sealed class Dashboard : Form
             }
             var result = await web.ExecuteScriptAsync($"window.preview('{page}')");
             if (result != "true") throw new Exception($"Preview failed on {page}: {result}");
+            if (page is "fans" or "fansDark" or "compactFans" &&
+                await web.ExecuteScriptAsync("window.checkFanLayout()") != "true")
+                throw new Exception($"Fan layout overflow: {page}");
             await Task.Delay(400);
             using var file = File.Create($"fanspeed-{page}.png");
             await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
         }
+        foreach (var size in new[] { new Size(1132, 748), new Size(1032, 630), new Size(800, 570) })
+        {
+            ClientSize = size;
+            await Task.Delay(250);
+            if (await web.ExecuteScriptAsync("window.testBoardLayout() && window.checkFanLayout()") != "true")
+                throw new Exception($"Unassigned fan layout overflow: {size}");
+            await Task.Delay(250);
+            using var file = File.Create($"fanspeed-board{size.Width}.png");
+            await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+            if (await web.ExecuteScriptAsync("window.testWideValues() && window.checkFanLayout()") != "true")
+                throw new Exception($"Five-digit RPM or long fan label overflow: {size}");
+        }
+        Console.WriteLine("PASS normal and compact six-card layouts and anonymous motherboard channels");
         Console.WriteLine("PASS WebView2 dashboard, curve, dark, sensors, settings, demo apply/reset");
         ExitApp();
     }

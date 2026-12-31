@@ -8,7 +8,7 @@ namespace FanSpeed;
 // opening it, but can never send bytes, settings or driver commands to the UI.
 public sealed class Activation : IDisposable
 {
-    static readonly string[] Routes = ["show", "modes", "gpu", "full", "boost", "home", "curve", "settings"];
+    static readonly string[] Routes = ["show", "fans", "modes", "gpu", "full", "boost", "home", "curve", "settings"];
     readonly CancellationTokenSource stop = new();
     readonly Task listening;
 

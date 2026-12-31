@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>FanSpeed.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Company>FanSpeed contributors</Company>
     <Description>Windows 风扇控制与温度监测</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

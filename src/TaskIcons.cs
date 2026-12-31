@@ -39,7 +39,7 @@ static class TaskIcons
         int rgb = command switch
         {
             "gpu" => 0x008D78, "boost" => 0xD56B1E, "home" => 0x536C95,
-            "curve" => 0x7955CC, "full" => 0x1656D3, _ => 0x2578F4
+            "curve" => 0x7955CC, "full" => 0x1656D3, "fans" => 0x1179A9, _ => 0x2578F4
         };
         using var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bitmap))

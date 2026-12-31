@@ -45,6 +45,8 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                     Request? request = null;
                     session++;
                     var clock = System.Diagnostics.Stopwatch.StartNew();
+                    // The isolated screenshot backend advances on request, one simulated second per frame.
+                    long captureFrame = 0;
                     while (!queue.IsCompleted)
                     {
                         if (request?.Action == "scan") break;
@@ -92,7 +94,7 @@ sealed class Worker(Action<string, TrayState?> post, bool demo, bool capture) : 
                         {
                             sample, controller.Active, controller.BoostSeconds, message, completed, controller.Warning,
                             pending = controller.PendingReset.Count, demo, capture, admin = Program.Admin, history,
-                            session, elapsedMs = clock.ElapsedMilliseconds
+                            session, elapsedMs = capture ? captureFrame++ * 1000 : clock.ElapsedMilliseconds
                         }, TrayState.From(sample, controller));
                         history.Clear();
                         queue.TryTake(out request, capture ? Timeout.Infinite : 1000);

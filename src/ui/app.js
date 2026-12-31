@@ -5,6 +5,9 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const send = (action, id='', rule=null) => chrome.webview.postMessage({action,id,rule});
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 const path = {
+  fans:'M4 18a10 10 0 1 1 16 0M7 20h10M12 12l5-5M10 13a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  case:'M5 3h14v18H5ZM8 6h5m3 0h.1M9 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  board:'M3 3h18v18H3ZM7 7h6v6H7Zm10 0v5M7 17h10m-7-4v4',
   modes:'M13.6 2 4 13h7l-.7 9L20 10h-7.1L13.6 2Z',
   leaf:'M4 17C0 4 13 8 21 3c0 11-4 18-14 15M3 21l12-11',
   balance:'M3 12h18M5 7h14M7 17h10',
@@ -40,14 +43,14 @@ function icon(k,n=20) {
 function circle(k,label,act=k,n=19) {
   return `<button class="circle" title="${label}" aria-label="${label}" data-do="${act}">${icon(k,n)}</button>`;
 }
-const pages = {modes:'快捷模式',home:'仪表盘',curve:'风扇控制',sensors:'传感器',settings:'设置'};
+const pages = {fans:'风扇总览',modes:'快捷模式',home:'仪表盘',curve:'风扇控制',sensors:'传感器',settings:'设置'};
 const nav = k => `<button data-do="nav" data-id="${k}" title="${pages[k]}">${icon(k)}<span>${pages[k]}</span></button>`;
 $('mark').innerHTML = icon('fan',30);
-$('mainNav').innerHTML = ['modes','home','curve','sensors'].map(nav).join('');
+$('mainNav').innerHTML = ['fans','modes','home','curve','sensors'].map(nav).join('');
 $('bottomNav').innerHTML = nav('settings');
 $('window').innerHTML = circle('min','最小化','min',15)+circle('max','最大化 / 还原','max',14)+circle('close','关闭','close',15);
 
-let state, sample, prefs, storeKey, page='modes', selected='', heroId='', draft, historySpan=60, sensorGroup='temp';
+let state, sample, prefs, storeKey, page='fans', selected='', heroId='', draft, historySpan=60, sensorGroup='temp';
 let samples=[], signature='', draftInitial='', confirmFn, toastTimer;
 const systemTheme = matchMedia('(prefers-color-scheme:dark)');
 const timeline = new Telemetry.Timeline();
@@ -348,11 +351,12 @@ function settings(){
   return `<div class="grid">
     <div class="card">
       ${row('外观','选择 FanSpeed 的显示主题。',segments('appearance',[['system','跟随系统'],['light','浅色'],['dark','深色']],prefs.theme))}
+      ${row('启动页面','打开 FanSpeed 时优先显示的视图。',segments('startup',[['fans','风扇总览'],['modes','快捷模式']],prefs.startPage))}
       ${row('关闭时最小化到托盘','在后台继续监测和调速。可以从托盘菜单退出。',`<button role="switch" aria-label="关闭到托盘" aria-checked="${!!prefs.tray}" class="switch ${prefs.tray?'on':''}" data-do="tray"></button>`)}
       ${row('硬件扫描',state.demo?'演示模式使用模拟数据，不访问硬件。':state.admin?'当前以管理员身份运行。':'当前以普通权限运行。部分主板需要管理员权限。','<button class="tone" data-do="scan">重新扫描</button>')}
       ${row('恢复硬件自动控制','停止全部调速，向已接管的通道请求恢复默认模式。',`<button class="tone" data-do="reset" ${count()||state.pending?'':'disabled'}>恢复全部</button>`)}
     </div>
-    <div class="card"><h2>${icon('fan',23)} FanSpeed <span class="chip">v0.2.0</span></h2>
+    <div class="card"><h2>${icon('fan',23)} FanSpeed <span class="chip">v0.3.0</span></h2>
       <p class="note">Windows x64 · MIT 开源 · LibreHardwareMonitor 0.9.6<br>每秒采集一次。应用设置仅在本次运行有效，保存的参数需要手动应用。<br>调速前请退出其他风扇管理工具。硬件和驱动可能忽略指令，请检查实际转速。</p>
       <button class="link" data-do="quit">${icon('exit',17)}退出 FanSpeed</button>
     </div></div>`;
@@ -361,7 +365,8 @@ function settings(){
 function render(){
   $('heading').textContent=pages[page];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===page));
-  $('content').innerHTML=({modes:quickPage,home,curve:editor,sensors,settings})[page]();
+  $('content').innerHTML=({fans:FanBoard.view,modes:quickPage,home,curve:editor,sensors,settings})[page]();
+  if(page==='fans') FanBoard.refresh();
 }
 function go(next) {
   page=next;
@@ -390,18 +395,24 @@ function update(data) {
   sample=data.sample;
   if (data.completed) quick.busy='';
   if(first){
+    const launching=!storeKey;
     storeKey=state.demo?'demo-v1':'settings-v1';
-    prefs={theme:'system',pairs:{},rules:{},tray:false,scenes:[],speed:75};
+    prefs={theme:'system',pairs:{},rules:{},tray:false,scenes:[],speed:75,fanLabels:{},startPage:'fans'};
     if(!state.capture){
       try { Object.assign(prefs,JSON.parse(localStorage.getItem(storeKey)||'{}')); } catch {}
     } else prefs.theme='light';
     if(!Array.isArray(prefs.scenes)) prefs.scenes=[];
+    if(!prefs.fanLabels || typeof prefs.fanLabels!=='object')prefs.fanLabels={};
+    if(prefs.startPage!=='modes')prefs.startPage='fans';
+    if(launching)page=prefs.startPage;
     quick.speed=Number.isInteger(prefs.speed)?clamp(prefs.speed,30,100):75;
     theme();
     send('tray',prefs.tray?'yes':'no');
     $('demo').innerHTML=data.demo?'<span class="chip amber">演示模式</span>':'';
   }
   samples=timeline.push(data.session, data.elapsedMs??performance.now(), sample, data.history);
+  if(scanned) FanBoard.reset();
+  FanBoard.receive(sample.fans);
   if(scanned||!currentPort()){
     selected=sample.ports[0]?.id||'';
     loadDraft();
@@ -419,7 +430,8 @@ function update(data) {
   const note=data.pending?'硬件复位未成功，请检查风扇状态。':sample.blocked?'FanControl 正在运行，当前仅监测。请完全退出后再应用调速。':
     data.warning||(!data.demo&&!data.admin&&!peak(sample,'cpu')?'CPU 温度不可用。要读取主板通道，请以管理员身份重新启动。':'');
   $('notice').innerHTML=note?`<div class="banner">${icon('info',17)}${esc(note)}</div>`:'';
-  if(page==='sensors'&&!first&&$('sensorRows')) refreshSensors();
+  if(!first && page==='fans') FanBoard.refresh();
+  else if(page==='sensors'&&!first&&$('sensorRows')) refreshSensors();
   else if(first||changed||(page==='modes'&&data.completed)) render();
   else if(page==='modes') refreshQuick();
   else if(page==='home') {
@@ -474,6 +486,8 @@ document.addEventListener('click',e=>{
   if(quickAction(action,id))return;
   switch(action){
     case 'nav':go(id);break;
+    case 'organizeFans':FanBoard.organize(id);break;
+    case 'startup':prefs.startPage=id;save();render();break;
     case 'port':selected=id;loadDraft();go('curve');break;
     case 'quick':
       if(id==='auto') running()?release():toast('当前通道未被 FanSpeed 接管');
@@ -543,10 +557,12 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])
 // Runs only with the isolated demo backend in the native --capture smoke test.
 window.preview=target=>{
   if(!state?.capture) return false;
+  if(document.querySelector('dialog').open)document.querySelector('dialog').close();
+  if(target==='organize'){go('fans');FanBoard.organize();return true;}
+  if(['fansDark','compactFans'].includes(target))target='fans';
   if(target==='gpu'){quick.scope='gpu';target='modes';}
   else if(['modes','modesDark','compactModes'].includes(target)){quick.scope='all';target='modes';}
   if(target==='report') {go('sensors');previewReport();return true;}
-  if(document.querySelector('dialog').open) document.querySelector('dialog').close();
   if(target==='compactSensors'){sensorGroup='control';target='sensors';}
   if(target==='compact')target='home';
   if(target==='compactCurve')target='curve';

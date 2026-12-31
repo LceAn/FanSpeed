@@ -195,6 +195,12 @@ Check(boostTray.Active == 2 && boostTray.Remaining == 300, "tray shows running b
 timed.StopAll();
 Check(TrayState.From(multi with { Blocked = true },timed).Blocked, "tray respects external controller lock");
 Check(TrayState.From(Data(null,null),timed).Cpu == null, "tray missing CPU sensor stays unknown");
+var fanTray = TrayState.From(multi with { Fans = [
+    new("a","Fan #1","board","board",1234), new("b","Fan #2","board","board",0),
+    new("c","Fan #3","board","board",null),new("d","Fan","GPU","gpu",876)
+] }, timed);
+Check(fanTray.Spinning == 2 && fanTray.Tachometers == 4, "tray counts RPM feedback independently of control channels");
+Check(Activation.Resolve(["--fans"])=="fans","taskbar opens the all-fan monitor");
 Check(Activation.Resolve(["--gpu"])=="gpu" && Activation.Resolve(["--boost"])=="boost", "jump tasks route to the requested page");
 Check(Activation.Resolve(["--reset"])=="show" && Activation.Resolve(["--quit"])=="show",
       "activation cannot issue hardware or process commands");
@@ -221,7 +227,7 @@ using (var listener = new Activation(pipeName, command => navigation.TrySetResul
 var visits = new System.Collections.Concurrent.ConcurrentQueue<string>();
 using (var listener = new Activation(pipeName, visits.Enqueue))
 {
-    var destinations = Enumerable.Repeat(new[] { "show","modes","gpu","full","boost","home","curve","settings" },15)
+    var destinations = Enumerable.Repeat(new[] { "show","fans","modes","gpu","full","boost","home","curve","settings" },15)
         .SelectMany(x=>x).ToArray();
     Check(destinations.All(route => Activation.Forward(pipeName, route)), "repeated task activations are accepted");
     Check(SpinWait.SpinUntil(() => visits.Count == destinations.Length, 2000) &&

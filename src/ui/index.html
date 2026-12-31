@@ -6,9 +6,12 @@
   <title>FanSpeed</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/quick.css">
+  <link rel="stylesheet" href="/fans.css">
   <script defer src="/modes.js"></script>
   <script defer src="/quick.js"></script>
   <script defer src="/telemetry.js"></script>
+  <script defer src="/fan-model.js"></script>
+  <script defer src="/fans.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -17,12 +20,12 @@
     <nav id="mainNav"></nav>
     <div class="spacer"></div>
     <nav id="bottomNav"></nav>
-    <div class="version">FanSpeed · v0.2.0</div>
+    <div class="version">FanSpeed · v0.3.0</div>
   </aside>
   <main>
     <div class="title drag" id="window"></div>
     <header>
-      <h1 id="heading">快捷模式</h1><span id="demo"></span>
+      <h1 id="heading">风扇总览</h1><span id="demo"></span>
       <div class="spacer"></div>
       <span class="status" id="status">正在连接</span>
       <div id="tools"></div>

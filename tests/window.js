@@ -31,8 +31,120 @@
       await waitFor(()=>checkState()&&!quick.busy,'applied '+action+' '+(id??''));
     };
     check(state.demo && state.capture && !count(),'isolated demo at startup');
-    check(page==='modes','open directly in quick modes');
+    check(page==='fans','open directly in the all-fan overview');
     const initial = state;
+    const all = selector => [...document.querySelectorAll(selector)];
+    const cards = () => all('.fanCard');
+    const card = id => find('.fanCard[data-source="'+id+'"]');
+    check(cards().length === sample.fans.length,'each tachometer is visible at the same time');
+    check(['cpu','gpu','case'].every(role=>find('.fanCard[data-role="'+role+'"] .fanWheel')),'three fan families');
+    check(!document.getElementById('heroFan'),'no single-sensor selector on overview');
+    check(cards().every(c=>c.querySelector('.fanTrace')&&c.querySelector('.fanRpm')),'readings and trend on every card');
+    for(const fan of cards()){
+      const rotor=fan.querySelector('.fanWheel'), spin=rotor.getAnimations()[0];
+      if(!spin || fan.dataset.state!=='running')continue;
+      const center=rect=>[rect.left+rect.width/2,rect.top+rect.height/2];
+      const frame=center(rotor.ownerSVGElement.getBoundingClientRect());
+      spin.pause();
+      for(const t of [0,250,520,760]){
+        spin.currentTime=t;
+        const hub=center(rotor.querySelector('circle:last-child').getBoundingClientRect());
+        check(Math.hypot(hub[0]-frame[0],hub[1]-frame[1])<1,'rotor stays centered at '+t+'ms');
+      }
+      spin.play();
+    }
+    const altered=(list)=>({...initial,sample:{...initial.sample,fans:list}});
+    const changed=initial.sample.fans.map((f,i)=>({...f,value:i===0?0:i===1?null:1900}));
+    const wheel=card('f0').querySelector('.fanWheel');
+    act('organizeFans').focus();
+    update(altered(changed));
+    check(card('f0').dataset.state==='zero' && card('f0').querySelector('.fanRpm').textContent==='0','zero is explicit');
+    check(card('f1').dataset.state==='unknown' && card('f1').querySelector('.fanRpm').textContent==='—','missing telemetry stays missing');
+    check(getComputedStyle(wheel).animationPlayState==='paused','idle fan stays still');
+    check(document.activeElement===act('organizeFans') && wheel===card('f0').querySelector('.fanWheel'),'live update keeps focus and animation nodes');
+    update(altered(changed.slice(1)));
+    check(card('f0').dataset.state==='offline' && card('f0').querySelector('.fanRpm').textContent==='—','disconnected fan never shows last speed');
+    update(initial);
+    check(card('f0').dataset.state==='running' && card('f0').querySelector('.fanRpm').textContent!=='0','reconnected fan is live');
+    click('organizeFans');
+    check(all('.fanEntry').length===sample.fans.length,'all fan labels editable in one place');
+    find('.fanEntry[data-source="f1"] .fanAlias').value='包围 <img src=x>';
+    find('.fanEntry[data-source="f1"] .fanRole').value='cpu';
+    update(initial);
+    click('cancel');
+    check(card('f1').dataset.role==='case','cancel leaves original classification');
+    click('organizeFans');
+    find('.fanEntry[data-source="f1"] .fanAlias').value='包围 <img src=x>';
+    find('.fanEntry[data-source="f1"] .fanRole').value='cpu';
+    click('confirm');
+    check(card('f1').dataset.role==='cpu' && card('f1').textContent.includes('<img src=x>') && !card('f1').querySelector('img'),'role and safe display name');
+    check(count()===0 && sample.fans[1].name==='机箱前置','label changes never write');
+    click('organizeFans');
+    find('.fanEntry[data-source="f1"] .fanAlias').value='';
+    find('.fanEntry[data-source="f1"] .fanRole').value='auto';
+    click('confirm');
+    check(card('f1').dataset.role==='case' && card('f1').textContent.includes('机箱前置'),'clear override');
+    card('f2').querySelector('[data-do=port]').click();
+    check(page==='curve' && selected==='p2','jump to the matching controller');
+    click('nav','fans');
+    const unpaired = {...initial,sample:{...sample,ports:[]}};
+    update(unpaired);
+    check(cards().length===sample.fans.length && !document.querySelector('.fanCard [data-do=port]'),'read-only cards without control');
+    const boards = Array.from({length:5},(_,i)=>({id:'sensor'+i,device:'Board',name:'Fan #'+(i+1),group:'board',value:i<2?1400+i*30:0}));
+    const gpu = {id:'sensor-gpu',device:'Graphics',name:'GPU',group:'gpu',value:723};
+    const ports = boards.concat(gpu).map((s,i)=>({...s,id:'out'+i,min:0,max:100,value:i===1?61:100}));
+    const realShape = {...initial,demo:false,session:2,history:[],sample:{...initial.sample,fans:boards.concat(gpu),ports,
+      temperatures:[...initial.sample.temperatures,{id:'cpu2',device:'second CPU',name:'CPU Package',group:'cpu',value:46}]}};
+    // Cover a dual-socket board using anonymous sensor labels and no pairing.
+    // The fixture only runs inside the isolated capture backend.
+    window.testBoardLayout=()=>{
+      update(realShape);
+      go('fans');
+      return cards().length===6 && all('#freeOutputs button').length===5;
+    };
+    window.testWideValues=()=>{
+      const fans=realShape.sample.fans.map((f,i)=>({...f,name:'Very long fan name 机箱风扇 '+i,value:i===1?null:12805}));
+      update({...realShape,sample:{...realShape.sample,fans}});
+      return cards().length===6 && find('.fanRpm').textContent==='12,805' && card('sensor1').dataset.state==='unknown';
+    };
+    window.checkFanLayout=()=>{
+      const grid=find('#fanGrid').getBoundingClientRect();
+      const visible=find('#scroll').getBoundingClientRect();
+      return cards().every(c=>{
+        const rpm=c.querySelector('.rpmLine').getBoundingClientRect();
+        const rotor=c.querySelector('.fanDevice').getBoundingClientRect();
+        const last=c.querySelector('.rpmLine span').getBoundingClientRect();
+        const status=c.querySelector('.fanState').getBoundingClientRect();
+        const frame=c.getBoundingClientRect();
+        return last.right<=rotor.left+5 && rpm.left>=grid.left && frame.bottom<=visible.bottom &&
+          status.right<=frame.right && c.scrollWidth<=c.clientWidth+1;
+      }) && grid.right<=visible.right && $('scroll').scrollWidth<=$('scroll').clientWidth+1;
+    };
+    update(realShape);
+    check(cards().length===6 && all('#freeOutputs button').length===5,'unpaired controls have their own row, no duplicate sensors');
+    check(all('.fanCard[data-role=board]').length===5 && card('sensor0').querySelector('.fanName').textContent.trim()==='Fan #1','generic names remain unassigned');
+    check(card('sensor-gpu').querySelector('[data-do=port]').dataset.id==='out5','one-to-one GPU pairing');
+    check(find('#fanTemps').textContent.includes('CPU 2'),'both processor temperatures visible');
+    click('organizeFans');
+    const assigned=all('.tachSelector');
+    assigned[0].value=assigned[1].value='sensor0';
+    click('confirm');
+    check(find('dialog').open && find('#fanError').textContent.length>0,'prevent duplicate manual bindings');
+    assigned[0].value='';
+    click('confirm');
+    check(card('sensor0').querySelector('.fanDuty').textContent.includes('61%') && !count(),'reversed control number paired without a write');
+    click('organizeFans');
+    all('.tachSelector')[1].value='';
+    click('confirm');
+    check(!card('sensor0').querySelector('[data-do=port]'),'remove a manual link');
+    update({...initial,sample:{...initial.sample,fans:[],ports:[]}});
+    check(!!find('.fanEmpty [data-do=scan]'),'empty overview with rescan');
+    update(initial);
+    click('nav','settings');
+    click('startup','modes');
+    check(prefs.startPage==='modes'&&!count(),'choose the previous startup page without writing');
+    click('startup','fans');
+    click('nav','modes');
     const noPorts = {...initial, sample:{...sample,ports:[],fans:[]}};
     update(noPorts);
     update(noPorts);
@@ -127,7 +239,7 @@
     await waitFor(()=>state.active[selected]?.rule.points[2]?.y===54,'individual editor still works');
     send('reset');
     await waitFor(()=>count()===0,'reset');
-    for(const command of ['modes','gpu','home','curve','settings']) {
+    for(const command of ['fans','modes','gpu','home','curve','settings']) {
       update({shortcut:command});
       check(page===(command==='gpu'?'modes':command),'desktop shortcut to '+command);
     }

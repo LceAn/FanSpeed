@@ -36,6 +36,7 @@ sealed class TrayMenu : ContextMenuStrip
         AutoSize = false;
         Renderer = new Background(this);
         AddRow("home", "FanSpeed", 86);
+        AddRow("fans", "风扇总览");
         AddRow("modes", "快捷模式");
         AddRow("full", "全部风扇全速");
         AddRow("gpu", "显卡风扇");
@@ -177,11 +178,12 @@ sealed class TrayMenu : ContextMenuStrip
         if (hot) Box(g, command=="quit" ? Color.FromArgb(22,Danger) : Highlight, 2, 1, 282, 37, 9);
         var colorText = !enabled ? Color.FromArgb(145,Muted) : command=="quit" ? Danger : hot ? Primary : Ink;
         var icon = !enabled ? colorText : command=="quit" ? Danger : command=="gpu" ? Teal :
-            command is "full" or "modes" || hot ? Primary : Muted;
+            command is "fans" or "full" or "modes" || hot ? Primary : Muted;
         DrawSymbol(g, command, icon, 12, 9);
         Label(g, text, colorText, 43, 0, 159, 39);
         var hint = command switch
         {
+            "fans" => info is { Tachometers:>0 } ? $"{info.Spinning}/{info.Tachometers} 运转" : "",
             "modes" => info is { Ports:>0 } ? $"{info.Ports} 个通道" : "",
             "gpu" => info is { GpuPorts:>0 } ? $"{info.GpuPorts} 个通道" : "未识别",
             "full" => "100%",
@@ -199,6 +201,12 @@ sealed class TrayMenu : ContextMenuStrip
         using var pen = new Pen(color,1.65f) {StartCap=LineCap.Round, EndCap=LineCap.Round, LineJoin=LineJoin.Round};
         switch(key)
         {
+            case "fans":
+                g.DrawArc(pen, 1.5f, 1.5f, 18, 18, 135, 270);
+                g.DrawLine(pen, 10.5f, 11, 15, 6);
+                g.DrawEllipse(pen, 8, 9, 4, 4);
+                g.DrawLine(pen, 7, 18, 14, 18);
+                break;
             case "modes":
                 g.DrawPolygon(pen, new Point[]{new(12,1),new(3,12),new(10,12),new(9,20),new(18,9),new(11,9)});
                 break;

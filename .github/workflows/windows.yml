@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify fan groups and saved modes
-        run: node --test tests/modes.test.cjs
+      - name: Verify fan overview, groups and saved modes
+        run: node --test tests/modes.test.cjs tests/fans.test.cjs
       - name: Test controller and package Windows x64
         shell: pwsh
         run: ./scripts/Package.ps1

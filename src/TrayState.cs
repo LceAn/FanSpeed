@@ -2,7 +2,7 @@ namespace FanSpeed;
 
 // Immutable UI summary so that the tray never enumerates live driver objects.
 public sealed record TrayState(int? Cpu, int? Gpu, int Ports, int GpuPorts, int Active,
-    bool Blocked, int Pending, int Remaining)
+    bool Blocked, int Pending, int Remaining, int Spinning, int Tachometers)
 {
     public static TrayState From(Sample sample, Controller controller)
     {
@@ -17,7 +17,8 @@ public sealed record TrayState(int? Cpu, int? Gpu, int Ports, int GpuPorts, int 
         return new(Peak("cpu"), Peak("gpu"), sample.Ports.Length,
             sample.Ports.Count(p => p.Group == "gpu"), controller.Active.Count,
             sample.Blocked, controller.PendingReset.Count,
-            controller.BoostSeconds.Values.DefaultIfEmpty().Max());
+            controller.BoostSeconds.Values.DefaultIfEmpty().Max(),
+            sample.Fans.Count(f => f.Value is >= .5 and < double.PositiveInfinity), sample.Fans.Length);
     }
 
     public static string Degrees(int? t) => t is null ? "—" : $"{t}°";

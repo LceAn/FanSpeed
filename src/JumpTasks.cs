@@ -8,6 +8,7 @@ static class JumpTasks
 {
     static readonly (string Command, string Title)[] Tasks =
     [
+        ("fans", "风扇总览"),
         ("modes", "快捷模式"),
         ("full", "全部风扇全速 · 100%…"),
         ("gpu", "调节显卡风扇"),

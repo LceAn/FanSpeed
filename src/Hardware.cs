@@ -119,6 +119,8 @@ sealed class DemoSource : IHardwareSource
             ports.Add(new(id, names[i], device, group, percent, 30, 100));
             fans.Add(new($"f{i}", names[i], device, group, percent * rates[i] + Math.Round(Wave(t + i * 5) * 6)));
         }
+        // A tachometer without a speed controller, idle in the demo.
+        fans.Add(new("f5", "机箱顶部", "Super I/O", "board", 0));
         return new(temps, [.. fans], [.. ports]);
     }
     public void Write(string id, int percent) => duty[id] = percent;
